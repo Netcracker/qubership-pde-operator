@@ -1,0 +1,90 @@
+name: Rebuild Release Images
+run-name: ${{ github.repository }} Rebuild images ${{ inputs.tag }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to rebuild and overwrite (e.g. v0.0.7)"
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: rebuild-images-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  build-ui:
+    name: Build UI bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          ref: ${{ inputs.tag }}
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Build React bundle
+        working-directory: argocd_extension/ui
+        run: |
+          npm install
+          npm run build
+
+      - name: Upload UI bundle
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ui-dist
+          path: argocd_extension/ui/dist
+
+  build-images:
+    name: ${{ matrix.image }}
+    needs: [build-ui]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: pde-operator
+            image: pde-operator
+            dockerfile: ./pde_operator/Dockerfile
+            context: .
+            needs-ui: true
+          - name: pde-argo-extension-backend
+            image: pde-argo-extension-backend
+            dockerfile: ./argocd_extension/backend/Dockerfile
+            context: ./argocd_extension/backend
+            needs-ui: false
+          - name: pde-argo-extension-ui
+            image: pde-argo-extension-ui
+            dockerfile: ./argocd_extension/ui/Dockerfile
+            context: ./argocd_extension/ui
+            needs-ui: true
+    steps:
+      - name: Build and publish image
+        uses: netcracker/qubership-workflow-hub/actions/docker-action@cdfcd0a8abd7ba80d7a04a4e9debfb4e24995f1a # v3.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          custom-image-name: ${{ matrix.image }}
+          component: '[{"name":"${{ matrix.name }}","dockerfile":"${{ matrix.dockerfile }}","build_context":"${{ matrix.context }}"}]'
+          platforms: linux/amd64
+          tags: latest,${{ inputs.tag }}
+          dry-run: "false"
+          download-artifact: ${{ matrix.needs-ui }}
+          download-artifact-name: ui-dist
+          download-artifact-path: argocd_extension/ui/dist
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
