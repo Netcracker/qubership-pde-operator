@@ -1,23 +1,55 @@
 name: Rebuild Release Images
-run-name: ${{ github.repository }} Rebuild images ${{ inputs.tag }}
+run-name: ${{ github.repository }} Rebuild images (${{ inputs.tag || 'latest release' }})
 
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to rebuild and overwrite (e.g. v0.0.7)"
-        required: true
+        description: "Release tag to rebuild and overwrite (e.g. v0.0.7). Leave empty to rebuild the latest GitHub release."
+        required: false
         type: string
+  schedule:
+    - cron: "0 2 * * 0" # every Sunday at 02:00 UTC
 
 permissions: {}
 
 concurrency:
-  group: rebuild-images-${{ inputs.tag }}
+  group: rebuild-images
   cancel-in-progress: false
 
 jobs:
+  resolve-tag:
+    name: Resolve release tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+    steps:
+      - name: Resolve tag
+        id: resolve
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_TAG: ${{ inputs.tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag="$INPUT_TAG"
+          if [ -z "$tag" ]; then
+            tag=$(gh api "repos/$REPO/releases/latest" --jq '.tag_name // empty')
+          fi
+          if [ -z "$tag" ]; then
+            echo "::error::No tag supplied and the latest release lookup returned nothing."
+            exit 1
+          fi
+          echo "Rebuilding tag: $tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
   build-ui:
     name: Build UI bundle
+    needs: [resolve-tag]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -26,7 +58,7 @@ jobs:
       - name: Checkout release tag
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ needs.resolve-tag.outputs.tag }}
           persist-credentials: false
 
       - name: Set up Node
@@ -48,7 +80,7 @@ jobs:
 
   build-images:
     name: ${{ matrix.image }}
-    needs: [build-ui]
+    needs: [resolve-tag, build-ui]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -77,11 +109,11 @@ jobs:
       - name: Build and publish image
         uses: netcracker/qubership-workflow-hub/actions/docker-action@cdfcd0a8abd7ba80d7a04a4e9debfb4e24995f1a # v3.0.1
         with:
-          ref: refs/tags/${{ inputs.tag }}
+          ref: refs/tags/${{ needs.resolve-tag.outputs.tag }}
           custom-image-name: ${{ matrix.image }}
           component: '[{"name":"${{ matrix.name }}","dockerfile":"${{ matrix.dockerfile }}","build_context":"${{ matrix.context }}"}]'
           platforms: linux/amd64
-          tags: latest,${{ inputs.tag }}
+          tags: latest,${{ needs.resolve-tag.outputs.tag }}
           dry-run: "false"
           download-artifact: ${{ matrix.needs-ui }}
           download-artifact-name: ui-dist
