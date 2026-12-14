@@ -1,15 +1,39 @@
 # PDE Operator Argo CD Extension
 
-System-level Argo CD UI ("PDE Operator" system sidebar tab) plus a small Go backend, authenticated via **Argo CD proxy extensions**.
+System-level Argo CD UI (**Pipelines** system sidebar tab) plus a small Go backend, authenticated via **Argo CD proxy extensions**.
 
 ## Installation
 
-### 0. Prerequisite - Argo RBAC
+### 0. Prerequisites - Anchor Application and Argo RBAC
 
-Append the PDE lines to the **`policy.csv`** key in `argocd-rbac-cm` (under `data:`). Keep any
-existing Argo default lines. Adjust project/app if your anchor Application differs.
+Argo CD proxy extensions are scoped to an Argo CD Application. Every request from the PDE extension UI to
+`argocd-server` carries an **anchor Application** in the `Argocd-Application-Name` and `Argocd-Project-Name`
+headers, and Argo CD checks two permissions before proxying the request:
 
-PDE lines to append:
+- `extensions, invoke, <extension-name>` - allows opening the PDE extension.
+- `applications, get, <project>/<application>` - allows reading the anchor Application.
+
+The extension backend does not use the anchor Application for PDE operations; it only gives Argo CD a concrete
+project/application context to authorize against. Use any existing Application your users can read - typically the
+Argo CD Application that deploys `pde-operator` (default anchor: Application namespace `argocd`, name `pde-operator`,
+project `default`).
+
+**Where to configure the anchor:**
+
+- Extension chart values `ui.config.application` (`Argocd-Application-Name` header, format
+  `<application-namespace>:<application-name>`, default `argocd:pde-operator`) and `ui.config.project`
+  (`Argocd-Project-Name` header, default `default`). The application namespace is where Argo CD Application objects
+  live (normally `argocd`), not the Argo CD project name.
+- The chart writes them to ConfigMap `pde-argo-extension-ui-config` (`PDE_ANCHOR_APPLICATION`,
+  `PDE_ANCHOR_PROJECT`); an `argocd-server` init container turns them into the UI runtime config
+  (`window.__PDE_EXT__`). After changing the ConfigMap, restart `argocd-server`.
+- Keep the `applications, get` RBAC line below in sync with this project/application pair. With the defaults and a
+  `pde-operator` Application in project `default`, no chart change is needed.
+
+**`argocd-rbac-cm` `policy.csv`:**
+
+Append the PDE lines to the **`policy.csv`** key in `argocd-rbac-cm` (under `data:`) and keep existing Argo default
+lines:
 
 ```csv
 p, role:pde-users, applications, get, default/pde-operator, allow
@@ -17,8 +41,20 @@ p, role:pde-users, extensions, invoke, pde-argo-extension, allow
 g, admin, role:pde-users
 ```
 
-`applications, get` on the anchor Application is required by Argo for every proxy-extension
-call (together with `extensions, invoke`). It does not grant PDE write access by itself.
+What each line controls:
+
+- `p, role:pde-users, applications, get, default/pde-operator, allow` - lets the role read the anchor Application.
+  The object is `<project>/<application-name>` and must match `ui.config.project` and the application name from
+  `ui.config.application`. If your `policy.default` already grants `applications, get` broadly (for example,
+  `role:readonly`), this requirement is already met; the explicit line keeps `role:pde-users` self-contained.
+- `p, role:pde-users, extensions, invoke, pde-argo-extension, allow` - lets the role open the extension. The object is
+  the extension name only; update it if you change `extension.name`.
+- `g, admin, role:pde-users` - binds a subject to the role. `admin` is Argo CD's local admin; add your own lines such
+  as `g, <sso-group-or-user>, role:pde-users` for other users or SSO groups.
+
+You can define additional roles (for example per team) as long as each role carries both the `applications, get` and
+`extensions, invoke` lines. These policies only gate extension access and anchor Application read; they do not grant
+PDE write access (see below).
 
 `argocd-rbac-cm` sample:
 
@@ -40,25 +76,16 @@ data:
 kubectl -n argocd edit configmap argocd-rbac-cm
 ```
 
-**Read vs write:** Argo only gates who may open the extension (`invoke`). Mutations (start/retry/cancel
-runs, template/profile changes, cleanup, config import) are enforced by the extension backend using
-`Argocd-Username` / `Argocd-User-Groups` against ConfigMap `pde-argo-extension-backend-rbac`:
+**Read vs write:** Argo only gates who may open the extension (`invoke`) and read the anchor Application.
+Mutations (start/retry/cancel runs, template/profile changes, cleanup, config import) are enforced by the
+extension backend using `Argocd-Username` / `Argocd-User-Groups` against the operator writer allowlist
+(`auth.rbac.writeUsers` / `auth.rbac.writeGroups` in the pde-operator chart); Argo CD's local `admin` user is always
+allowed. The shared allowlist, Keycloak/group setup, and the backend cache (`backend.rbacCacheTtlSeconds`, default
+300 seconds; restart the backend to apply changes immediately) are described in
+[docs/authentication.md](../docs/authentication.md).
 
-| Key                     | Matches              | Typical use                               |
-|-------------------------|----------------------|-------------------------------------------|
-| `PDE_RBAC_WRITE_USERS`  | `Argocd-Username`    | Lab local accounts (`admin`, `pde_write`) |
-| `PDE_RBAC_WRITE_GROUPS` | `Argocd-User-Groups` | Customer IdP groups (preferred)           |
-
-Helm seeds that ConfigMap from `backend.rbac.writeUsers` / `writeGroups` (default: `writeUsers: [admin]`).
-Edit the ConfigMap, then restart the backend Deployment:
-
-```bash
-kubectl -n argocd edit configmap pde-argo-extension-backend-rbac
-kubectl -n argocd rollout restart deploy/pde-argo-extension-backend
-```
-
-Anyone with `role:pde-users` can view catalog/runs/logs/artifacts. Only users/groups on the write
-allowlist get mutate APIs and write UI controls.
+Anyone with `role:pde-users` can view catalog/runs/logs/artifacts. Only writers (users/groups on the allowlist, or
+Argo CD's local `admin`) get mutate APIs and write UI controls.
 
 ### 1. Backend + UI ConfigMap
 

@@ -1,17 +1,19 @@
+import { apiJson } from "../api/client";
 import { CatalogView } from "../components/views/CatalogView";
 import { CreateView } from "../components/views/CreateView";
 import { DetailView } from "../components/views/DetailView";
 import { ListView } from "../components/views/ListView";
+import { LoginView } from "../components/views/LoginView";
 import { ProfilesView } from "../components/views/ProfilesView";
 import { SchedulesView } from "../components/views/SchedulesView";
 import { SettingsView } from "../components/views/SettingsView";
-import { StatusMessage, TabBar } from "../components/ui";
+import { Btn, StatusMessage, TabBar } from "../components/ui";
+import { getHost } from "../host/registry";
 import type { Tab } from "../lib/types";
 import { appPathname, hrefFor, pathFor, routes, type RouteTarget } from "./routing";
 import { useAppMessages } from "./hooks/useAppMessages";
 import { useAppRouting, type RouteSideEffects } from "./hooks/useAppRouting";
-import { useAuthToken } from "./hooks/useAuthToken";
-import { useCapabilities } from "./hooks/useCapabilities";
+import { useAuth } from "./hooks/useAuth";
 import { useCatalog } from "./hooks/useCatalog";
 import { useProfiles } from "./hooks/useProfiles";
 import { useRuns } from "./hooks/useRuns";
@@ -19,10 +21,32 @@ import { useSchedules } from "./hooks/useSchedules";
 import { useSettings } from "./hooks/useSettings";
 import { useUserPreferences } from "./hooks/useUserPreferences";
 
+function AuthStatusScreen(props: { text: string; onRetry?: () => void }) {
+  return (
+    <div className="pde-ext">
+      <div className="pde-shell">
+        <div className="pde-auth-status">
+          <p>{props.text}</p>
+          {props.onRetry ? <Btn onClick={props.onRetry}>Retry</Btn> : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function PdeExtensionApp(_props: unknown) {
+  const auth = useAuth();
+  if (auth.status === "loading") return <AuthStatusScreen text="Connecting to PDE Operator..." />;
+  if (auth.status === "error") {
+    return <AuthStatusScreen text="Cannot reach the PDE Operator API." onRetry={auth.retry} />;
+  }
+  if (auth.status === "unauthenticated") return <LoginView />;
+  return <OperatorShell username={auth.username} canWrite={auth.canWrite} />;
+}
+
+function OperatorShell(props: { username: string; canWrite: boolean }) {
+  const host = getHost();
   const messages = useAppMessages();
-  const { host, apiToken, saveToken } = useAuthToken();
-  const capabilities = useCapabilities();
   const effectsRef = React.useRef<RouteSideEffects>({
     onCreateRoute: () => {},
     onCatalogCreateRoute: () => {},
@@ -51,8 +75,24 @@ export function PdeExtensionApp(_props: unknown) {
   });
   const schedules = useSchedules({ tab, scheduleSubview, go, messages });
   const settings = useSettings({ messages, preferences: userPreferences });
-  const canWrite = capabilities.canWrite;
+  const canWrite = props.canWrite;
   const adminMode = canWrite && userPreferences.preferences.adminMode;
+  const [loggingOut, setLoggingOut] = React.useState(false);
+  const { setError } = messages;
+  const logout = React.useCallback(async () => {
+    setLoggingOut(true);
+    try {
+      await apiJson("/auth/logout", { method: "POST" });
+    } catch (e: any) {
+      setError(
+        typeof e?.status === "number" ? `Log out failed (HTTP ${e.status}).` : "Cannot reach the PDE Operator API.",
+      );
+      return;
+    } finally {
+      setLoggingOut(false);
+    }
+    window.location.assign(`${host.routePrefix}/`);
+  }, [host, setError]);
 
   const routeForTab = React.useCallback(
     (next: Tab): RouteTarget => {
@@ -68,7 +108,6 @@ export function PdeExtensionApp(_props: unknown) {
   );
 
   React.useEffect(() => {
-    if (!capabilities.loaded) return;
     if (canWrite) return;
     if (tab === "create" || tab === "profiles") {
       go(routes.catalogList(), { replace: true });
@@ -78,10 +117,9 @@ export function PdeExtensionApp(_props: unknown) {
       catalog.resetTemplateForm();
       go(routes.catalogList(), { replace: true });
     }
-  }, [capabilities.loaded, canWrite, tab, catalogSubview, go, catalog.resetTemplateForm]);
+  }, [canWrite, tab, catalogSubview, go, catalog.resetTemplateForm]);
 
   React.useEffect(() => {
-    if (!capabilities.loaded) return;
     if (adminMode) return;
     if (tab === "profiles") {
       go(routes.catalogList(), { replace: true });
@@ -95,7 +133,7 @@ export function PdeExtensionApp(_props: unknown) {
       catalog.resetTemplateForm();
       go(routes.catalogList(), { replace: true });
     }
-  }, [capabilities.loaded, adminMode, tab, catalogSubview, scheduleSubview, go, catalog.resetTemplateForm]);
+  }, [adminMode, tab, catalogSubview, scheduleSubview, go, catalog.resetTemplateForm]);
 
   effectsRef.current = {
     onCreateRoute: runs.resetCreateForm,
@@ -122,18 +160,13 @@ export function PdeExtensionApp(_props: unknown) {
   return (
     <div className="pde-ext">
       <div className="pde-shell">
-        {host.tokenField ? (
-          <header className="pde-header">
-            <label className="pde-token-field">
-              API token
-              <input
-                className="pde-input"
-                type="password"
-                value={apiToken}
-                placeholder="Bearer admin token"
-                onChange={(e: React.ChangeEvent<HTMLInputElement>) => saveToken(e.target.value)}
-              />
-            </label>
+        {host.kind === "standalone" ? (
+          <header className="pde-header pde-account-bar">
+            <span className="pde-account-user">{props.username}</span>
+            <span className="pde-account-sep" aria-hidden="true">|</span>
+            <Btn small onClick={logout} disabled={loggingOut}>
+              Log out
+            </Btn>
           </header>
         ) : null}
 

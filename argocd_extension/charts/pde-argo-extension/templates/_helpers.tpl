@@ -50,10 +50,6 @@ app.kubernetes.io/component: backend
 {{- printf "%s-ui-config" (include "pde-argo-extension.fullname" .) }}
 {{- end }}
 
-{{- define "pde-argo-extension.backendRbacConfigMapName" -}}
-{{- printf "%s-backend-rbac" (include "pde-argo-extension.fullname" .) }}
-{{- end }}
-
 {{- define "pde-argo-extension.backendServiceUrl" -}}
 {{- printf "http://%s.%s.svc:%v" (include "pde-argo-extension.backendName" .) (include "pde-argo-extension.argocdNamespace" .) (.Values.extension.port | int) }}
 {{- end }}

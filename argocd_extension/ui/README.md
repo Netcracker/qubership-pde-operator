@@ -10,8 +10,9 @@ Shared React UI for **Argo CD** (system extension) and **PDE Operator** (`/ui` w
 ## Local preview
 
 `npm run preview` builds `dist/standalone` and serves it on <http://localhost:4173/ui/catalog> with a stub
-`/api/v1` (fake runs/profiles, artifacts return 404). No cluster or backend needed; edit
-`scripts/preview-server.cjs` to change the stub data, or pass another port with `npm run preview -- --port 8080`.
+`/api/v1` (local admin login `admin` / `password`, fake runs/profiles, artifacts return 404). No cluster or backend
+needed; edit `scripts/preview-server.cjs` to change the stub data, or pass another port with
+`npm run preview -- --port 8080`.
 
 The stub keeps a rich run and an empty one so empty-state rendering can be checked:
 
@@ -23,12 +24,12 @@ Use `npm run preview:serve` to serve an existing `dist/standalone` without rebui
 
 ## Routes
 
-| Host     | Prefix              | API                                                |
-|----------|---------------------|----------------------------------------------------|
-| Argo     | `/pde-operator/...` | `/extensions/<name>` + Argo headers from ConfigMap |
-| Operator | `/ui/...`           | `/api/v1` + Bearer token field                     |
+| Host     | Prefix              | API                                                             |
+|----------|---------------------|-----------------------------------------------------------------|
+| Argo     | `/pde-operator/...` | `/extensions/<name>` + Argo headers from ConfigMap              |
+| Operator | `/ui/...`           | `/api/v1` + `pde_session` cookie (local admin or OIDC login)    |
 
-Tabs: List, Details, Create, Profiles, Settings.
+Views / tabs: Catalog, List, Details, Create, Profiles, Schedules, Settings.
 
 Argo host config is emitted at pod start as `extension-00-pde-config.js` (`window.__PDE_EXT__`) from
 ConfigMap `pde-argo-extension-ui-config` via init-container `envFrom.configMapRef` - see

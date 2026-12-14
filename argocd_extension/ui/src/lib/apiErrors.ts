@@ -4,7 +4,7 @@ type ApiError = Error & { status?: number };
 
 function isArgoExtension(): boolean {
   try {
-    return !getHost().tokenField;
+    return getHost().kind === "argo";
   } catch {
     return true;
   }
@@ -53,7 +53,7 @@ function argoPermissionMessage(status: number): string {
 function argoWriteForbiddenMessage(): string {
   return [
     "You do not have write access to PDE Operator.",
-    "Your Argo CD admin must add your username or IdP group to the pde-argo-extension-backend-rbac ConfigMap (writeUsers / writeGroups).",
+    "Your Argo CD admin must add your username or IdP group to the pde-operator writer allowlist (auth.rbac.writeUsers / auth.rbac.writeGroups).",
   ].join("\n\n");
 }
 
@@ -62,7 +62,8 @@ function standaloneConnectionMessage(): string {
 }
 
 function standalonePermissionMessage(status: number): string {
-  return `Authentication failed (HTTP ${status}). Set a valid API token in the field above.`;
+  if (status === 401) return "Your session has expired. Sign in again.";
+  return "You do not have permission to perform this action.";
 }
 
 export function friendlyApiErrMsg(e: unknown): string | null {

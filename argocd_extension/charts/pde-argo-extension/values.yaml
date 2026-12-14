@@ -27,12 +27,7 @@ backend:
     name: pde-operator
     namespace: pde-system
     key: api-admin-token
-  # Writers for mutate APIs (matched against Argocd-Username / Argocd-User-Groups).
-  # Seeded into ConfigMap pde-argo-extension-backend-rbac.
-  rbac:
-    writeGroups: []
-    writeUsers:
-      - admin
+  rbacCacheTtlSeconds: 300
   resources: {}
 
 ui:

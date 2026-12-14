@@ -21,12 +21,12 @@ function runtimeConfig(): Required<PdeExtRuntime> {
 }
 
 export const argoHost: HostConfig = {
+  kind: "argo",
   get apiBase() {
     return `/extensions/${runtimeConfig().extensionName}`;
   },
   routePrefix: EXT_PATH,
   credentials: "same-origin",
-  tokenField: false,
   authHeaders() {
     const cfg = runtimeConfig();
     return {
@@ -34,8 +34,4 @@ export const argoHost: HostConfig = {
       "Argocd-Project-Name": cfg.project,
     };
   },
-  getToken() {
-    return "";
-  },
-  setToken(_token: string) {},
 };

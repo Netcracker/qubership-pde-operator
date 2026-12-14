@@ -17,8 +17,14 @@ from pde_operator.config import Settings
 logger = logging.getLogger(__name__)
 
 
+def _warn_generated(setting: str, value: str) -> None:
+    logger.warning("%s was not set; generated ephemeral value: %s", setting, value)
+
+
 @dataclass(frozen=True, slots=True)
 class AuthPrincipal:
+    """Resolved caller: an admin token or a run token."""
+
     role: Literal["admin", "run"]
     run_id: UUID | None = None
     parent_run_id: UUID | None = None
@@ -30,10 +36,16 @@ class AuthUtils:
         """Fill missing auth secrets with ephemeral values and warn (set explicitly for stable deploys)."""
         if not settings.api_admin_token.strip():
             settings.api_admin_token = secrets.token_urlsafe(32)
-            logger.warning(f"PDE_OPERATOR_API_ADMIN_TOKEN was not set; generated ephemeral admin token: {settings.api_admin_token}")
+            _warn_generated("PDE_OPERATOR_API_ADMIN_TOKEN", settings.api_admin_token)
         if not settings.job_token_signing_key.strip():
             settings.job_token_signing_key = secrets.token_urlsafe(48)
-            logger.warning(f"PDE_OPERATOR_JOB_TOKEN_SIGNING_KEY was not set; generated ephemeral signing key: {settings.job_token_signing_key}")
+            _warn_generated("PDE_OPERATOR_JOB_TOKEN_SIGNING_KEY", settings.job_token_signing_key)
+        if not settings.session_signing_key.strip():
+            settings.session_signing_key = secrets.token_urlsafe(48)
+            _warn_generated("PDE_OPERATOR_SESSION_SIGNING_KEY", settings.session_signing_key)
+        if settings.auth_local_admin_enabled and not settings.auth_local_admin_password:
+            settings.auth_local_admin_password = secrets.token_urlsafe(18)
+            _warn_generated("PDE_OPERATOR_AUTH_LOCAL_ADMIN_PASSWORD", settings.auth_local_admin_password)
 
     @staticmethod
     def tokens_equal(provided: str, expected: str) -> bool:

@@ -785,16 +785,55 @@
   margin-bottom: 12px;
 }
 
-.pde-ext .pde-token-field {
-  display: flex;
-  align-items: center;
+.pde-ext .pde-account-bar {
+  justify-content: flex-end;
   gap: 8px;
+}
+
+.pde-ext .pde-account-user {
   font-size: 0.9rem;
   color: var(--pde-muted);
 }
 
-.pde-ext .pde-token-field .pde-input {
-  min-width: 220px;
+.pde-ext .pde-account-sep {
+  color: var(--pde-muted);
+}
+
+.pde-ext .pde-auth-status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 48px 24px;
+  color: var(--pde-muted);
+}
+
+.pde-ext .pde-login {
+  width: min(360px, 100%);
+  margin: 48px auto;
+  background: var(--pde-surface);
+  border: 1px solid var(--pde-line);
+  border-radius: 4px;
+  padding: 30px;
+  box-shadow: 0 1px 2px rgba(28, 31, 26, 0.06);
+}
+
+.pde-ext .pde-login-title {
+  margin: 0 0 18px;
+  font-size: 1.1rem;
+}
+
+.pde-ext .pde-login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pde-ext .pde-login-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
 }
 
 .pde-ext .pde-settings {

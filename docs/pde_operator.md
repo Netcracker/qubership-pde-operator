@@ -1,11 +1,12 @@
-# PDE Operator - Architecture & Roadmap
+# PDE Operator - Architecture
 
 Kubernetes control plane for **PDE as a Service**: accept pipeline run requests, spawn isolated PDE Jobs, track lifecycle, store reports/archives, expose REST (and related surfaces).
 
 PDE itself stays unchanged - it remains the execution engine inside Job pods.
 
-- Setup / settings: [README.md](../README.md)
-- Helm: [charts/pde-operator](../pde_operator/charts/pde-operator/README.md)
+- Authentication and RBAC: [authentication.md](authentication.md)
+- Operator settings: [pde_operator/README.md](../pde_operator/README.md)
+- Helm chart: [charts/pde-operator](../pde_operator/charts/pde-operator/README.md)
 - Argo CD extension: [argocd_extension](../argocd_extension/README.md)
 
 ## Primary use case
@@ -43,14 +44,15 @@ PDE itself stays unchanged - it remains the execution engine inside Job pods.
 | **Dev UI**            | Console at `/ui`                                                     |
 | **Argo CD extension** | "PDE Operator" UI -> Argo proxy -> backend -> operator API           |
 
-## Status
+## Capabilities
 
 ### Core
 
 - Runs: create, list, detail, cancel (SIGINT + grace), smart-retry, remote deliveries, artifacts
 - Scheduled runs: CRON + timezone, enable/disable, manual trigger, run history per schedule
 - Profiles: CRUD (`default` protected); Describes image, env, resources
-- Auth: admin Bearer + per-Job JWTs; readiness `/ready` (DB + schema)
+- Auth: admin Bearer, per-Job JWTs, and standalone UI sessions with local admin or OIDC SSO plus a shared writer
+  allowlist ([authentication.md](authentication.md)); readiness `/ready` (DB + schema)
 - Queue, reconciler, retention; Helm chart (optional in-chart Postgres/MinIO)
 - MCP Streamable HTTP; Prometheus gauges at `/metrics`
 - Argo CD system extension (proxy + RBAC on operator Application)

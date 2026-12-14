@@ -14,6 +14,11 @@ const ARTIFACT_KINDS = ["log", "report", "state", "x_debug"];
 
 const HOUR = 60 * 60 * 1000;
 
+// Stub credentials for the local admin login; the stubbed API keeps no session cookie.
+const PREVIEW_USER = "admin";
+const PREVIEW_PASSWORD = "password";
+let previewLoggedIn = false;
+
 function iso(offsetMs) {
   return new Date(Date.now() + offsetMs).toISOString();
 }
@@ -261,6 +266,26 @@ function apiResponse(method, pathname, { body, search }) {
 
   if (pathname === "/api/v1/capabilities") return { status: 200, body: { canWrite: true, username: "preview" } };
 
+  if (pathname === "/api/v1/auth/me") {
+    return previewLoggedIn
+      ? { status: 200, body: { username: PREVIEW_USER, canWrite: true, provider: "local" } }
+      : { status: 401, body: { detail: "not_authenticated" } };
+  }
+  if (pathname === "/api/v1/auth/login" && method === "POST") {
+    const payload = body && typeof body === "object" ? body : {};
+    if (payload.username === PREVIEW_USER && payload.password === PREVIEW_PASSWORD) {
+      previewLoggedIn = true;
+      const returnTo =
+        typeof payload.returnTo === "string" && payload.returnTo.startsWith("/ui") ? payload.returnTo : "/ui/catalog";
+      return { status: 200, body: { username: PREVIEW_USER, canWrite: true, provider: "local", returnTo } };
+    }
+    return { status: 401, body: { detail: "invalid_credentials" } };
+  }
+  if (pathname === "/api/v1/auth/logout" && method === "POST") {
+    previewLoggedIn = false;
+    return { status: 204, body: null };
+  }
+
   if (pathname === "/api/v1/runs" && method === "GET") {
     const triggeredBy = search.get("triggered_by");
     const items = triggeredBy ? RUNS.filter((run) => run.triggered_by === triggeredBy) : RUNS;
@@ -431,6 +456,12 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (pathname === "/api/v1/auth/login/oidc") {
+    res.writeHead(303, { Location: "/ui/login?error=oidc_not_configured" });
+    res.end();
+    return;
+  }
+
   // Artifact downloads are what the Logs/Viewer tabs and export buttons fetch.
   if (ARTIFACT_KINDS.some((kind) => pathname.endsWith(`/artifacts/${kind}`))) {
     json(res, 404, { detail: "artifacts are not stubbed in preview" });
@@ -454,4 +485,5 @@ server.listen(port, () => {
   console.log(`  empty run  : http://localhost:${port}/ui/runs/${EMPTY_RUN.id}/info`);
   console.log(`  run list   : http://localhost:${port}/ui/runs`);
   console.log(`  schedules  : http://localhost:${port}/ui/schedules`);
+  console.log(`  login      : ${PREVIEW_USER} / ${PREVIEW_PASSWORD}`);
 });

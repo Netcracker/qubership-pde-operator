@@ -25,7 +25,7 @@ def _settings() -> Settings:
         retention_enabled=False,
         api_admin_token="admin",
         job_token_signing_key="test-job-token-signing-key-32b!!",
-        input_encryption_key="test-input-encryption-key",
+        run_input_encryption_key="test-input-encryption-key",
     )
 
 
