@@ -23,7 +23,7 @@ from pde_operator.utils.input_crypto_utils import MASKED_VALUE, InputCryptoError
 def _settings(**overrides) -> Settings:
     data = {
         "k8s_job_creation_enabled": False,
-        "input_encryption_key": Fernet.generate_key().decode("ascii"),
+        "run_input_encryption_key": Fernet.generate_key().decode("ascii"),
     }
     data.update(overrides)
     return Settings(**data)
@@ -142,7 +142,7 @@ async def test_create_schedule_masks_row_and_encrypts_payload(monkeypatch) -> No
     stored_id, ciphertext = artifacts.put_run_input.call_args.args
     assert stored_id == schedule.id
     payload = RunInputPayload.model_validate_json(
-        InputCryptoUtils.decrypt(settings.input_encryption_key, ciphertext)
+        InputCryptoUtils.decrypt(settings.run_input_encryption_key, ciphertext)
     )
     assert payload.pipeline_vars_secure == "TOKEN=secret"
     assert payload.pipeline_data == "https://example.com/pipeline.yaml"
@@ -264,7 +264,7 @@ async def test_update_schedule_keeps_masked_secret_and_recomputes_next_fire(monk
     assert updated.next_fire_at != previous_next_fire
     stored = artifacts.put_run_input.call_args.args[1]
     payload = RunInputPayload.model_validate_json(
-        InputCryptoUtils.decrypt(settings.input_encryption_key, stored)
+        InputCryptoUtils.decrypt(settings.run_input_encryption_key, stored)
     )
     assert payload.pipeline_vars_secure == "TOKEN=secret"
     assert payload.pipeline_vars == "ENV=prod"
@@ -364,7 +364,7 @@ async def test_fire_creates_run_with_real_secrets_and_schedule_trigger(monkeypat
     stored_id, ciphertext = artifacts.put_run_input.call_args.args
     assert stored_id == run.id
     payload = RunInputPayload.model_validate_json(
-        InputCryptoUtils.decrypt(settings.input_encryption_key, ciphertext)
+        InputCryptoUtils.decrypt(settings.run_input_encryption_key, ciphertext)
     )
     assert payload.pipeline_vars_secure == "TOKEN=secret"
 

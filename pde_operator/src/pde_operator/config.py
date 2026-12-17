@@ -19,7 +19,25 @@ class Settings(BaseSettings):
     api_admin_token: str = ""
     job_token_signing_key: str = ""
     job_token_ttl_seconds: int = 172800  # 48h
-    input_encryption_key: str = ""
+    run_input_encryption_key: str = ""
+
+    auth_local_admin_enabled: bool = True
+    auth_local_admin_username: str = "admin"
+    auth_local_admin_password: str = ""
+    session_signing_key: str = ""
+    session_ttl_seconds: int = 28800
+    session_cookie_secure: bool = False
+    public_url: str = ""
+
+    auth_oidc_enabled: bool = False
+    oidc_issuer: str = ""
+    oidc_client_id: str = ""
+    oidc_client_secret: str = ""
+    oidc_scopes: str = "openid profile email"
+    oidc_username_claim: str = "preferred_username"
+    oidc_groups_claim: str = "groups"
+    rbac_write_users: str = ""
+    rbac_write_groups: str = ""
 
     database_url: str = "postgresql+asyncpg://pde:pde@localhost:5432/pde_operator"
     execution_url_base: str = "http://localhost:8000"  # URL for API responses

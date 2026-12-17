@@ -27,7 +27,7 @@ class RunInputStorage:
     async def store(self, entity_id: UUID, payload: RunInputPayload) -> None:
         plaintext = payload.model_dump_json().encode("utf-8")
         try:
-            ciphertext = InputCryptoUtils.encrypt(self._settings.input_encryption_key, plaintext)
+            ciphertext = InputCryptoUtils.encrypt(self._settings.run_input_encryption_key, plaintext)
         except InputCryptoError as exc:
             raise RunInputStorageError(str(exc)) from exc
         try:
@@ -41,7 +41,7 @@ class RunInputStorage:
         except ArtifactNotFoundError as exc:
             raise RunInputNotAvailableError(f"Run input not found in storage for '{entity_id}'") from exc
         try:
-            plaintext = InputCryptoUtils.decrypt(self._settings.input_encryption_key, ciphertext)
+            plaintext = InputCryptoUtils.decrypt(self._settings.run_input_encryption_key, ciphertext)
         except InputCryptoError as exc:
             raise RunInputNotAvailableError(str(exc)) from exc
         return RunInputPayload.model_validate_json(plaintext)

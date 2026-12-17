@@ -1,10 +1,9 @@
-import { apiJson } from "../../api/client";
+import { apiForm, apiJson } from "../../api/client";
 import { errMsg, paginatedQuery } from "../../lib/format";
 import { emptyTemplateForm, templatePayload, templateToForm } from "../../lib/templates";
 import type { CatalogSubview, TemplateForm } from "../../lib/types";
 import type { AppMessages } from "./useAppMessages";
 import type { GoFn } from "./useAppRouting";
-import { getHost } from "../../host/registry";
 import { routes } from "../routing";
 
 type UseCatalogArgs = {
@@ -196,22 +195,9 @@ export function useCatalog({ tab, catalogSubview, go, messages }: UseCatalogArgs
       setUploadingDeclarative(true);
       setError("");
       try {
-        const host = getHost();
         const formData = new FormData();
         formData.append("file", file);
-
-        const res = await fetch(`${host.apiBase}/run-templates/declarative/upload`, {
-          method: "POST",
-          headers: host.authHeaders(),
-          credentials: host.credentials,
-          body: formData,
-        });
-
-        if (!res.ok) {
-          const text = await res.text();
-          throw new Error(text || `Upload failed (${res.status})`);
-        }
-
+        await apiForm("/run-templates/declarative/upload", formData);
         setFlash("Declarative template uploaded");
         await loadList({ page: 0, quiet: true });
       } catch (e) {

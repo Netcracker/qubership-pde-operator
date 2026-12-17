@@ -1,10 +1,9 @@
 import React from "react";
-import { apiJson } from "../../api/client";
+import { apiForm, apiJson } from "../../api/client";
 import { errMsg } from "../../lib/format";
 import type { CleanupForm } from "../../lib/types";
 import type { AppMessages } from "./useAppMessages";
 import type { UserPreferencesState } from "./useUserPreferences";
-import { getHost } from "../../host/registry";
 
 const DEFAULT_CLEANUP_DAYS = 30;
 
@@ -61,31 +60,14 @@ export function useSettings({ messages, preferences }: UseSettingsArgs) {
       setError("");
       setImportResult("");
       try {
-        const host = getHost();
         const formData = new FormData();
         formData.append("file", file);
         formData.append("mode", mode);
-        const res = await fetch(`${host.apiBase}/manage/config/import`, {
-          method: "POST",
-          headers: host.authHeaders(),
-          credentials: host.credentials,
-          body: formData,
-        });
-        if (!res.ok) {
-          const text = await res.text();
-          let detail = res.statusText;
-          try {
-            const body = text ? JSON.parse(text) : null;
-            if (body && typeof body === "object" && "detail" in body) detail = String(body.detail);
-            else if (text.trim()) detail = text.trim();
-          } catch {
-            if (text.trim()) detail = text.trim();
-          }
-          throw new Error(detail);
-        }
+        await apiForm("/manage/config/import", formData);
         const message = mode === "replace" ? "Config replaced" : "Config merged";
         setImportResult(message);
-        setFlash(message);      } catch (e) {
+        setFlash(message);
+      } catch (e) {
         setError(errMsg(e));
       } finally {
         setImportSubmitting(false);

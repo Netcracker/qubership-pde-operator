@@ -32,9 +32,8 @@ spec:
                 secretKeyRef:
                   name: {{ include "pde-argo-extension.backendName" . }}
                   key: api-admin-token
-          envFrom:
-            - configMapRef:
-                name: {{ include "pde-argo-extension.backendRbacConfigMapName" . }}
+            - name: PDE_RBAC_CACHE_TTL_SECONDS
+              value: {{ .Values.backend.rbacCacheTtlSeconds | quote }}
           livenessProbe:
             httpGet:
               path: /healthz

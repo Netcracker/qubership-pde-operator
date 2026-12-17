@@ -59,11 +59,26 @@ spec:
                 secretKeyRef:
                   name: {{ include "pde-operator.fullname" . }}
                   key: job-token-signing-key
-            - name: PDE_OPERATOR_INPUT_ENCRYPTION_KEY
+            - name: PDE_OPERATOR_RUN_INPUT_ENCRYPTION_KEY
               valueFrom:
                 secretKeyRef:
                   name: {{ include "pde-operator.fullname" . }}
-                  key: input-encryption-key
+                  key: run-input-encryption-key
+            - name: PDE_OPERATOR_SESSION_SIGNING_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "pde-operator.fullname" . }}
+                  key: session-signing-key
+            - name: PDE_OPERATOR_AUTH_LOCAL_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "pde-operator.fullname" . }}
+                  key: local-admin-password
+            - name: PDE_OPERATOR_OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "pde-operator.fullname" . }}
+                  key: oidc-client-secret
             - name: PDE_OPERATOR_MINIO_ACCESS_KEY
               valueFrom:
                 secretKeyRef:

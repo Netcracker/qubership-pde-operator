@@ -17,7 +17,7 @@ from pde_operator.services.schedule_dispatcher import ScheduleDispatcher
 def _settings(**overrides) -> Settings:
     data = {
         "k8s_job_creation_enabled": False,
-        "input_encryption_key": Fernet.generate_key().decode("ascii"),
+        "run_input_encryption_key": Fernet.generate_key().decode("ascii"),
         "schedules_missed_grace_seconds": 60,
     }
     data.update(overrides)

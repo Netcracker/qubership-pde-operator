@@ -6,6 +6,9 @@ from fastapi import FastAPI
 from pde_operator.api.health import router as health_router
 from pde_operator.api.metrics import router as metrics_router
 from pde_operator.api.router import api_router
+from pde_operator.api.v1.auth import router as auth_router
+from pde_operator.auth.oidc import OidcClient
+from pde_operator.auth.state import AuthState
 from pde_operator.config import Settings
 from pde_operator.mcp.embedded import mount_embedded_mcp
 from pde_operator.services.job_reconciler import JobReconciler
@@ -14,8 +17,8 @@ from pde_operator.services.retention_service import RetentionService
 from pde_operator.services.schedule_dispatcher import ScheduleDispatcher
 from pde_operator.ui import mount_ui
 from pde_operator.utils.auth_utils import AuthUtils
-from pde_operator.utils.input_crypto_utils import InputCryptoUtils
 from pde_operator.utils.db_utils import DBUtils
+from pde_operator.utils.input_crypto_utils import InputCryptoUtils
 from pde_operator.utils.logging_utils import LoggingUtils
 
 
@@ -52,6 +55,8 @@ async def lifespan(app: FastAPI):
             stop_event.set()
             if background_tasks:
                 await asyncio.gather(*background_tasks)
+            if (oidc := getattr(app.state, "oidc", None)) is not None:
+                await oidc.aclose()
             await engine.dispose()
 
 
@@ -65,8 +70,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.settings = settings
+    app.state.auth = AuthState.build(settings)
+    app.state.oidc = OidcClient(app.state.auth)
     app.include_router(health_router)
     app.include_router(metrics_router)
+    app.include_router(auth_router, prefix=settings.api_prefix)
     app.include_router(api_router, prefix=settings.api_prefix)
     mount_embedded_mcp(app, settings)
     if settings.ui_enabled:

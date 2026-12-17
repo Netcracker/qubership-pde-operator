@@ -7,6 +7,8 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from pde_operator.auth.origin import require_same_origin
+from pde_operator.auth.sessions import session_from_request
 from pde_operator.config import Settings
 from pde_operator.declarative_templates.services.options_service import DeclarativeOptionsService
 from pde_operator.declarative_templates.services.template_store import DeclarativeTemplateStore
@@ -19,39 +21,57 @@ from pde_operator.services.schedule_service import ScheduleService
 from pde_operator.utils.auth_utils import AuthUtils
 
 _bearer_scheme = HTTPBearer(auto_error=False)
+_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 
 class DependUtils:
     """FastAPI dependency helpers."""
 
     @staticmethod
-    async def require_api_token(
+    async def require_principal(
             request: Request,
             credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer_scheme)] = None,
     ) -> None:
+        """Authenticate the caller as admin, run, or session principal and enforce the writer gate.
+
+        An Authorization header of any shape selects the Bearer path and never falls back to the session
+        cookie. Cookie-authenticated unsafe methods must pass the same-origin check (CSRF) and carry write
+        access.
+        """
         settings: Settings = request.app.state.settings
-        provided = credentials.credentials if credentials is not None else None
-        principal = AuthUtils.resolve_principal(
-            provided=provided,
-            api_admin_token=settings.api_admin_token,
-            job_token_signing_key=settings.job_token_signing_key,
-        )
-        if principal is None:
-            raise HTTPException(
-                status_code=401,
-                detail="Invalid or missing Bearer token",
-                headers={"WWW-Authenticate": "Bearer"},
+        if request.headers.get("authorization") is not None:
+            provided = credentials.credentials if credentials is not None else None
+            principal = AuthUtils.resolve_principal(
+                provided=provided,
+                api_admin_token=settings.api_admin_token,
+                job_token_signing_key=settings.job_token_signing_key,
             )
-        if principal.role == "admin":
+            if principal is None:
+                raise HTTPException(
+                    status_code=401,
+                    detail="Invalid or missing Bearer token",
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+            if principal.role == "admin":
+                return
+            if AuthUtils.run_token_allows(
+                    principal,
+                    method=request.method,
+                    path=request.url.path,
+                    api_prefix=settings.api_prefix,
+            ):
+                return
+            raise HTTPException(status_code=403, detail="Token is not allowed for this operation")
+
+        state = request.app.state.auth
+        session = session_from_request(request)
+        if session is None:
+            raise HTTPException(status_code=401, detail="not_authenticated")
+        if request.method.upper() in _SAFE_METHODS:
             return
-        if AuthUtils.run_token_allows(
-                principal,
-                method=request.method,
-                path=request.url.path,
-                api_prefix=settings.api_prefix,
-        ):
-            return
-        raise HTTPException(status_code=403, detail="Token is not allowed for this operation")
+        require_same_origin(request, state.canonical_origin)
+        if not session.can_write:
+            raise HTTPException(status_code=403, detail="write_forbidden")
 
     @staticmethod
     async def get_session(request: Request) -> AsyncIterator[AsyncSession]:

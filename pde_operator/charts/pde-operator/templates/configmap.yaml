@@ -10,7 +10,20 @@ data:
   PDE_OPERATOR_LOG_LEVEL: {{ .Values.operator.logLevel | quote }}
   PDE_OPERATOR_UI_ENABLED: {{ .Values.ui.enabled | quote }}
   PDE_OPERATOR_API_PREFIX: {{ .Values.operator.apiPrefix | quote }}
+  PDE_OPERATOR_PUBLIC_URL: {{ .Values.operator.publicUrl | quote }}
   PDE_OPERATOR_KEEP_ALIVE_TIMEOUT_SECONDS: {{ .Values.operator.keepAliveTimeoutSeconds | quote }}
+  PDE_OPERATOR_AUTH_LOCAL_ADMIN_ENABLED: {{ .Values.auth.local.enabled | quote }}
+  PDE_OPERATOR_AUTH_LOCAL_ADMIN_USERNAME: {{ .Values.auth.local.adminUsername | quote }}
+  PDE_OPERATOR_SESSION_TTL_SECONDS: {{ .Values.auth.sessionTtlSeconds | quote }}
+  PDE_OPERATOR_SESSION_COOKIE_SECURE: {{ .Values.auth.sessionCookieSecure | quote }}
+  PDE_OPERATOR_AUTH_OIDC_ENABLED: {{ .Values.auth.oidc.enabled | quote }}
+  PDE_OPERATOR_OIDC_ISSUER: {{ .Values.auth.oidc.issuer | quote }}
+  PDE_OPERATOR_OIDC_CLIENT_ID: {{ .Values.auth.oidc.clientId | quote }}
+  PDE_OPERATOR_OIDC_SCOPES: {{ .Values.auth.oidc.scopes | quote }}
+  PDE_OPERATOR_OIDC_USERNAME_CLAIM: {{ .Values.auth.oidc.usernameClaim | quote }}
+  PDE_OPERATOR_OIDC_GROUPS_CLAIM: {{ .Values.auth.oidc.groupsClaim | quote }}
+  PDE_OPERATOR_RBAC_WRITE_USERS: {{ .Values.auth.rbac.writeUsers | default "" | quote }}
+  PDE_OPERATOR_RBAC_WRITE_GROUPS: {{ .Values.auth.rbac.writeGroups | default "" | quote }}
   PDE_OPERATOR_EXECUTION_URL_BASE: {{ include "pde-operator.executionUrlBase" . | quote }}
   PDE_OPERATOR_OPERATOR_BASE_URL: {{ include "pde-operator.operatorBaseUrl" . | quote }}
   PDE_OPERATOR_K8S_NAMESPACE: {{ include "pde-operator.k8sNamespace" . | quote }}

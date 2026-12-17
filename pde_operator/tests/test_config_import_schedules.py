@@ -34,7 +34,7 @@ pipeline_vars_secure: |
 
 
 def _settings(**overrides) -> Settings:
-    data = {"input_encryption_key": Fernet.generate_key().decode("ascii")}
+    data = {"run_input_encryption_key": Fernet.generate_key().decode("ascii")}
     data.update(overrides)
     return Settings(**data)
 

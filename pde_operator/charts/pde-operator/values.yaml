@@ -26,10 +26,27 @@ dbInit:
   enabled: true
 
 auth:
-  # Empty -> chart generates once and reuses via Secret lookup on upgrade
   apiAdminToken: ""
   jobTokenSigningKey: ""
-  inputEncryptionKey: ""
+  runInputEncryptionKey: ""
+  sessionSigningKey: ""
+  sessionTtlSeconds: 28800
+  sessionCookieSecure: false
+  local:
+    enabled: true
+    adminUsername: admin
+    adminPassword: ""
+  oidc:
+    enabled: false
+    issuer: ""
+    clientId: ""
+    clientSecret: ""
+    scopes: "openid profile email"
+    usernameClaim: preferred_username
+    groupsClaim: groups
+  rbac:
+    writeUsers: ""
+    writeGroups: ""
 
 operator:
   k8sNamespace: ""  # Empty -> release namespace
@@ -37,6 +54,7 @@ operator:
   executionUrlBase: ""  # Empty -> same as operatorBaseUrl (override for port-forward / external URL)
   logLevel: INFO
   apiPrefix: /api/v1
+  publicUrl: ""  # External base URL (e.g. https://pde.example.com); empty -> derived from the request
   keepAliveTimeoutSeconds: 30
   k8sJobCreationEnabled: true
   k8sJobTtlSeconds: 60

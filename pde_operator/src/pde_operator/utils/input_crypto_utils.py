@@ -23,11 +23,11 @@ class InputCryptoError(RuntimeError):
 class InputCryptoUtils:
     @staticmethod
     def ensure_encryption_key(settings: Settings) -> None:
-        if settings.input_encryption_key.strip():
-            InputCryptoUtils._fernet(settings.input_encryption_key)
+        if settings.run_input_encryption_key.strip():
+            InputCryptoUtils._fernet(settings.run_input_encryption_key)
             return
-        settings.input_encryption_key = Fernet.generate_key().decode("ascii")
-        logger.warning(f"PDE_OPERATOR_INPUT_ENCRYPTION_KEY was not set; generated ephemeral encryption key: {settings.input_encryption_key}")
+        settings.run_input_encryption_key = Fernet.generate_key().decode("ascii")
+        logger.warning(f"PDE_OPERATOR_RUN_INPUT_ENCRYPTION_KEY was not set; generated ephemeral encryption key: {settings.run_input_encryption_key}")
 
     @staticmethod
     def encrypt(key: str, plaintext: bytes) -> bytes:
@@ -96,6 +96,6 @@ class InputCryptoUtils:
     def _fernet(secret: str) -> Fernet:
         cleaned = secret.strip()
         if not cleaned:
-            raise InputCryptoError("PDE_OPERATOR_INPUT_ENCRYPTION_KEY is not set")
+            raise InputCryptoError("PDE_OPERATOR_RUN_INPUT_ENCRYPTION_KEY is not set")
         derived = base64.urlsafe_b64encode(hashlib.sha256(cleaned.encode("utf-8")).digest())
         return Fernet(derived)

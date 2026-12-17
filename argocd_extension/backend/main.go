@@ -1,30 +1,61 @@
 package main
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"log"
 	"net/http"
 	"os"
+	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
 const (
+	operatorAPIPrefix  = "/api/v1"
 	headerArgoUsername = "Argocd-Username"
 	headerArgoGroups   = "Argocd-User-Groups"
+	localAdminUsername = "admin"
+	rbacCacheTTLDefault = 5 * time.Minute
+	rbacCheckTimeout    = 5 * time.Second
 )
 
-type rbacConfig struct {
-	writeUsers  map[string]struct{}
-	writeGroups map[string]struct{}
+type writeChecker struct {
+	operatorBase  string
+	operatorToken string
+	client        *http.Client
+	cacheTTL      time.Duration
+	mu            sync.Mutex
+	cache         map[string]writeCacheEntry
+}
+
+type writeCacheEntry struct {
+	canWrite bool
+	expires  time.Time
+}
+
+type canWriteRequest struct {
+	Username string   `json:"username"`
+	Groups   []string `json:"groups"`
+}
+
+type canWriteResponse struct {
+	CanWrite bool `json:"canWrite"`
 }
 
 func main() {
 	operatorBase := strings.TrimRight(envOrDefault("PDE_OPERATOR_BASE_URL", "http://pde-operator.pde-system.svc:8000"), "/")
 	operatorToken := strings.TrimSpace(os.Getenv("PDE_OPERATOR_API_TOKEN"))
 	listenAddr := envOrDefault("LISTEN_ADDR", ":8081")
-	rbac := loadRBAC()
+	rbac := newWriteChecker(
+		operatorBase,
+		operatorToken,
+		envDurationSeconds("PDE_RBAC_CACHE_TTL_SECONDS", rbacCacheTTLDefault),
+	)
 
 	client := &http.Client{Timeout: 60 * time.Second}
 
@@ -41,7 +72,7 @@ func main() {
 			http.Error(w, `{"detail":"method_not_allowed"}`, http.StatusMethodNotAllowed)
 			return
 		}
-		username := strings.TrimSpace(r.Header.Get(headerArgoUsername))
+		username := argoUsername(r)
 		payload, _ := json.Marshal(map[string]any{
 			"canWrite": rbac.isWriter(r),
 			"username": username,
@@ -67,10 +98,7 @@ func main() {
 		if path == "" {
 			path = "/"
 		}
-		targetURL := operatorBase + "/api/v1" + path
-		if r.URL.RawQuery != "" {
-			targetURL += "?" + r.URL.RawQuery
-		}
+		targetURL := operatorAPIURL(operatorBase, path, r.URL.RawQuery)
 
 		req, err := http.NewRequestWithContext(r.Context(), r.Method, targetURL, r.Body)
 		if err != nil {
@@ -80,9 +108,7 @@ func main() {
 		req.Header = r.Header.Clone()
 		req.Header.Del("Cookie")
 		req.Header.Del("Authorization")
-		if operatorToken != "" {
-			req.Header.Set("Authorization", "Bearer "+operatorToken)
-		}
+		setBearer(req, operatorToken)
 
 		resp, err := client.Do(req)
 		if err != nil {
@@ -97,42 +123,103 @@ func main() {
 	log.Fatal(http.ListenAndServe(listenAddr, mux))
 }
 
-func loadRBAC() rbacConfig {
-	return rbacConfig{
-		writeUsers:  parseCSVSet(os.Getenv("PDE_RBAC_WRITE_USERS")),
-		writeGroups: parseCSVSet(os.Getenv("PDE_RBAC_WRITE_GROUPS")),
+func newWriteChecker(operatorBase, operatorToken string, cacheTTL time.Duration) *writeChecker {
+	return &writeChecker{
+		operatorBase:  operatorBase,
+		operatorToken: operatorToken,
+		client:        &http.Client{Timeout: rbacCheckTimeout},
+		cacheTTL:      cacheTTL,
+		cache:         make(map[string]writeCacheEntry),
 	}
 }
 
-func parseCSVSet(raw string) map[string]struct{} {
-	out := make(map[string]struct{})
+func (c *writeChecker) isWriter(r *http.Request) bool {
+	username := argoUsername(r)
+	if username == localAdminUsername {
+		return true
+	}
+	groups := parseGroups(r.Header.Get(headerArgoGroups))
+	if username == "" && len(groups) == 0 {
+		return false
+	}
+	key := username + "\x00" + strings.Join(groups, "\x00")
+	now := time.Now()
+	c.mu.Lock()
+	entry, ok := c.cache[key]
+	c.mu.Unlock()
+	if ok && now.Before(entry.expires) {
+		return entry.canWrite
+	}
+	canWrite, ok := c.query(r.Context(), username, groups)
+	if ok {
+		storedAt := time.Now()
+		c.mu.Lock()
+		for cachedKey, cached := range c.cache {
+			if !storedAt.Before(cached.expires) {
+				delete(c.cache, cachedKey)
+			}
+		}
+		c.cache[key] = writeCacheEntry{canWrite: canWrite, expires: storedAt.Add(c.cacheTTL)}
+		c.mu.Unlock()
+	}
+	return canWrite
+}
+
+func (c *writeChecker) query(ctx context.Context, username string, groups []string) (bool, bool) {
+	body, err := json.Marshal(canWriteRequest{Username: username, Groups: groups})
+	if err != nil {
+		return false, false
+	}
+	target := operatorAPIURL(c.operatorBase, "/auth/can-write", "")
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(body))
+	if err != nil {
+		return false, false
+	}
+	req.Header.Set("Content-Type", "application/json")
+	setBearer(req, c.operatorToken)
+	resp, err := c.client.Do(req)
+	if err != nil {
+		return false, false
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return false, false
+	}
+	var result canWriteResponse
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return false, false
+	}
+	return result.CanWrite, true
+}
+
+func parseGroups(raw string) []string {
+	groups := make([]string, 0)
 	for _, part := range strings.Split(raw, ",") {
 		part = strings.TrimSpace(part)
-		if part == "" {
-			continue
+		if part != "" {
+			groups = append(groups, part)
 		}
-		out[part] = struct{}{}
 	}
-	return out
+	slices.Sort(groups)
+	return groups
 }
 
-func (c rbacConfig) isWriter(r *http.Request) bool {
-	username := strings.TrimSpace(r.Header.Get(headerArgoUsername))
-	if username != "" {
-		if _, ok := c.writeUsers[username]; ok {
-			return true
-		}
+func argoUsername(r *http.Request) string {
+	return strings.TrimSpace(r.Header.Get(headerArgoUsername))
+}
+
+func operatorAPIURL(base, path, rawQuery string) string {
+	url := base + operatorAPIPrefix + path
+	if rawQuery != "" {
+		url += "?" + rawQuery
 	}
-	for _, group := range strings.Split(r.Header.Get(headerArgoGroups), ",") {
-		group = strings.TrimSpace(group)
-		if group == "" {
-			continue
-		}
-		if _, ok := c.writeGroups[group]; ok {
-			return true
-		}
+	return url
+}
+
+func setBearer(req *http.Request, token string) {
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
 	}
-	return false
 }
 
 func isSafeMethod(method string) bool {
@@ -149,6 +236,24 @@ func envOrDefault(name string, fallback string) string {
 		return value
 	}
 	return fallback
+}
+
+func envDurationSeconds(name string, fallback time.Duration) time.Duration {
+	raw := envOrDefault(name, "")
+	if raw == "" {
+		return fallback
+	}
+	seconds, err := strconv.Atoi(raw)
+	if err != nil || seconds <= 0 {
+		log.Printf(
+			"ignoring invalid %s=%q: expected a positive integer number of seconds; using %v",
+			name,
+			raw,
+			fallback,
+		)
+		return fallback
+	}
+	return time.Duration(seconds) * time.Second
 }
 
 func copyResponse(w http.ResponseWriter, resp *http.Response) {

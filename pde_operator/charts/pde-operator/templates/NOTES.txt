@@ -2,6 +2,13 @@ Admin token:
 
   kubectl -n {{ .Release.Namespace }} get secret {{ include "pde-operator.fullname" . }} \
     -o jsonpath='{.data.api-admin-token}' | base64 -d; echo
+{{- if .Values.auth.local.enabled }}
+
+Admin login (UI): user {{ .Values.auth.local.adminUsername }}
+
+  kubectl -n {{ .Release.Namespace }} get secret {{ include "pde-operator.fullname" . }} \
+    -o jsonpath='{.data.local-admin-password}' | base64 -d; echo
+{{- end }}
 
 Service: {{ include "pde-operator.operatorBaseUrl" . }}
 Probes:  /health  /ready

@@ -28,7 +28,7 @@ def _encrypted_parent_input(settings: Settings, parent: Run) -> bytes:
         is_dry_run=parent.is_dry_run,
         log_level=parent.log_level,
     )
-    return InputCryptoUtils.encrypt(settings.input_encryption_key, payload.model_dump_json().encode("utf-8"))
+    return InputCryptoUtils.encrypt(settings.run_input_encryption_key, payload.model_dump_json().encode("utf-8"))
 
 
 def _settings(**overrides) -> Settings:
@@ -36,7 +36,7 @@ def _settings(**overrides) -> Settings:
         "k8s_job_creation_enabled": False,
         "operator_base_url": "http://host.minikube.internal:8000",
         "api_prefix": "/api/v1",
-        "input_encryption_key": Fernet.generate_key().decode("ascii"),
+        "run_input_encryption_key": Fernet.generate_key().decode("ascii"),
     }
     data.update(overrides)
     return Settings(**data)
@@ -243,7 +243,7 @@ async def test_retry_run_overrides_env_vars_and_retry_vars() -> None:
 
     assert result.env_vars == {"MANUAL": "new"}
     assert result.retry_vars == "NEW=2"
-    stored = InputCryptoUtils.decrypt(settings.input_encryption_key, artifacts.put_run_input.call_args.args[1])
+    stored = InputCryptoUtils.decrypt(settings.run_input_encryption_key, artifacts.put_run_input.call_args.args[1])
     stored_payload = RunInputPayload.model_validate_json(stored)
     assert stored_payload.retry_vars == "NEW=2"
 
