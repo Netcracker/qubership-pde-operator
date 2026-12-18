@@ -4,7 +4,7 @@ import type { UserPreferences } from "../../lib/userPreferences";
 import { createFormToPayload, emptyCreateForm, emptyRetryForm, ensureKvPairs, kvPairsToText, parseKvPairs } from "../../lib/runs";
 import { scheduleTriggerRef } from "../../lib/schedules";
 import { templateToCreateForm } from "../../lib/templates";
-import type { CreateForm, LogStatus, ReportStatus, RetryForm } from "../../lib/types";
+import type { CreateForm, DetailSubview, LogStatus, RetryForm } from "../../lib/types";
 import { routes } from "../routing";
 import type { AppMessages } from "./useAppMessages";
 import type { GoFn } from "./useAppRouting";
@@ -22,11 +22,88 @@ type UseRunsArgs = {
 };
 
 type ArtifactLoadOpts = { quiet?: boolean; sourceUpdatedAt?: string | null };
+type ArtifactLoader = {
+  data: any;
+  status: LogStatus;
+  error: string;
+  lastUpdatedAtRef: { current: string | null };
+  load: (id: string, opts?: ArtifactLoadOpts) => Promise<void>;
+  reset: () => void;
+};
+type ArtifactSpec = { subview: string; updatedField: string; artifact: ArtifactLoader };
 
 function shouldReloadArtifact(status: LogStatus, updatedAt: string | null, lastLoadedAt: string | null): boolean {
   if (status === "loading") return false;
   if (status === "ready" && updatedAt === lastLoadedAt) return false;
   return true;
+}
+
+const fetchRunLog = (id: string) => apiText(`/runs/${id}/artifacts/log`);
+const fetchRunReport = (id: string) => apiJson(`/runs/${id}/artifacts/report`);
+const fetchRunOutput = (id: string) => apiJson(`/runs/${id}/output`);
+
+function useArtifactLoader(fetchValue: (id: string) => Promise<any>): ArtifactLoader {
+  const [data, setData] = React.useState<any>(null);
+  const [status, setStatus] = React.useState<LogStatus>("idle");
+  const [error, setError] = React.useState("");
+  const lastUpdatedAtRef = React.useRef<string | null>(null);
+  const loadSeqRef = React.useRef(0);
+
+  const reset = React.useCallback(() => {
+    loadSeqRef.current += 1;
+    setData(null);
+    setStatus("idle");
+    setError("");
+    lastUpdatedAtRef.current = null;
+  }, []);
+
+  const load = React.useCallback(
+    async (id: string, { quiet = false, sourceUpdatedAt = null }: ArtifactLoadOpts = {}) => {
+      const seq = ++loadSeqRef.current;
+      setStatus((prev) => {
+        if (quiet && prev === "not_ready") return prev;
+        return "loading";
+      });
+      if (!quiet) setError("");
+      try {
+        const value = await fetchValue(id);
+        if (seq !== loadSeqRef.current) return;
+        setData(value);
+        setStatus("ready");
+        lastUpdatedAtRef.current = sourceUpdatedAt;
+      } catch (e: any) {
+        if (seq !== loadSeqRef.current) return;
+        if (e?.status === 404 || e?.message === "not_found") {
+          setData(null);
+          setStatus("not_ready");
+          return;
+        }
+        setStatus("error");
+        setError(errMsg(e));
+      }
+    },
+    [fetchValue],
+  );
+
+  return { data, status, error, lastUpdatedAtRef, load, reset };
+}
+
+function useArtifactSubscription(
+  spec: ArtifactSpec,
+  tab: string,
+  runId: string,
+  detailSubview: string,
+  detail: any,
+) {
+  const { subview, updatedField, artifact } = spec;
+  const { status, lastUpdatedAtRef, load } = artifact;
+  React.useEffect(() => {
+    if (tab !== "detail" || !runId || detailSubview !== subview || !detail || String(detail.id) !== runId) return;
+    if (status === "error") return;
+    const ts = detail[updatedField] ?? null;
+    if (!shouldReloadArtifact(status, ts, lastUpdatedAtRef.current)) return;
+    void load(runId, { quiet: status === "not_ready", sourceUpdatedAt: ts });
+  }, [tab, runId, detailSubview, detail?.id, detail?.[updatedField], subview, updatedField, status, lastUpdatedAtRef, load]);
 }
 
 export function useRuns({ tab, createMode, runId, templateId, scheduleId, detailSubview, go, messages, preferences }: UseRunsArgs) {
@@ -43,17 +120,39 @@ export function useRuns({ tab, createMode, runId, templateId, scheduleId, detail
   const [listLoading, setListLoading] = React.useState(false);
   const [detailLoading, setDetailLoading] = React.useState(false);
   const [detail, setDetail] = React.useState<any>(null);
-  const [logText, setLogText] = React.useState("");
-  const [logStatus, setLogStatus] = React.useState<LogStatus>("idle");
-  const [logError, setLogError] = React.useState("");
-  const [report, setReport] = React.useState<any>(null);
-  const [reportStatus, setReportStatus] = React.useState<ReportStatus>("idle");
-  const [reportError, setReportError] = React.useState("");
-  const lastLogUpdatedAtRef = React.useRef<string | null>(null);
-  const lastReportUpdatedAtRef = React.useRef<string | null>(null);
-  const logLoadSeqRef = React.useRef(0);
-  const reportLoadSeqRef = React.useRef(0);
   const detailLoadSeqRef = React.useRef(0);
+  const logArtifact = useArtifactLoader(fetchRunLog);
+  const reportArtifact = useArtifactLoader(fetchRunReport);
+  const outputArtifact = useArtifactLoader(fetchRunOutput);
+  const {
+    data: logText,
+    status: logStatus,
+    error: logError,
+    lastUpdatedAtRef: lastLogUpdatedAtRef,
+    load: loadLog,
+    reset: resetLog,
+  } = logArtifact;
+  const {
+    data: report,
+    status: reportStatus,
+    error: reportError,
+    lastUpdatedAtRef: lastReportUpdatedAtRef,
+    load: loadReport,
+    reset: resetReport,
+  } = reportArtifact;
+  const {
+    data: output,
+    status: outputStatus,
+    error: outputError,
+    lastUpdatedAtRef: lastOutputUpdatedAtRef,
+    load: loadOutput,
+    reset: resetOutput,
+  } = outputArtifact;
+  const artifactSpecs: ArtifactSpec[] = [
+    { subview: "logs", updatedField: "log_updated_at", artifact: logArtifact },
+    { subview: "viewer", updatedField: "report_updated_at", artifact: reportArtifact },
+    { subview: "output", updatedField: "output_updated_at", artifact: outputArtifact },
+  ];
   const [profileOptions, setProfileOptions] = React.useState<any[]>([]);
   const [form, setForm] = React.useState<CreateForm>(emptyCreateForm());
   const [retryForm, setRetryForm] = React.useState<RetryForm>(emptyRetryForm());
@@ -64,20 +163,17 @@ export function useRuns({ tab, createMode, runId, templateId, scheduleId, detail
   const [activeTemplateName, setActiveTemplateName] = React.useState("");
   const [formReady, setFormReady] = React.useState(!templateId);
 
+  const resetArtifacts = React.useCallback(() => {
+    resetLog();
+    resetReport();
+    resetOutput();
+  }, [resetLog, resetReport, resetOutput]);
+
   const resetDetail = React.useCallback(() => {
     detailLoadSeqRef.current += 1;
-    logLoadSeqRef.current += 1;
-    reportLoadSeqRef.current += 1;
     setDetail(null);
-    setLogText("");
-    setLogStatus("idle");
-    setLogError("");
-    setReport(null);
-    setReportStatus("idle");
-    setReportError("");
-    lastLogUpdatedAtRef.current = null;
-    lastReportUpdatedAtRef.current = null;
-  }, []);
+    resetArtifacts();
+  }, [resetArtifacts]);
 
   const resetCreateForm = React.useCallback(() => {
     setForm(emptyCreateForm());
@@ -148,56 +244,6 @@ export function useRuns({ tab, createMode, runId, templateId, scheduleId, detail
     },
     [setError],
   );
-
-  const loadLog = React.useCallback(async (id: string, { quiet = false, sourceUpdatedAt = null }: ArtifactLoadOpts = {}) => {
-    const seq = ++logLoadSeqRef.current;
-    setLogStatus((prev) => {
-      if (quiet && prev === "not_ready") return prev;
-      return "loading";
-    });
-    if (!quiet) setLogError("");
-    try {
-      const text = await apiText(`/runs/${id}/artifacts/log`);
-      if (seq !== logLoadSeqRef.current) return;
-      setLogText(text);
-      setLogStatus("ready");
-      if (sourceUpdatedAt) lastLogUpdatedAtRef.current = sourceUpdatedAt;
-    } catch (e: any) {
-      if (seq !== logLoadSeqRef.current) return;
-      if (e?.status === 404 || e?.message === "not_found") {
-        setLogText("");
-        setLogStatus("not_ready");
-        return;
-      }
-      setLogStatus("error");
-      setLogError(errMsg(e));
-    }
-  }, []);
-
-  const loadReport = React.useCallback(async (id: string, { quiet = false, sourceUpdatedAt = null }: ArtifactLoadOpts = {}) => {
-    const seq = ++reportLoadSeqRef.current;
-    setReportStatus((prev) => {
-      if (quiet && prev === "not_ready") return prev;
-      return "loading";
-    });
-    if (!quiet) setReportError("");
-    try {
-      const data = await apiJson(`/runs/${id}/artifacts/report`);
-      if (seq !== reportLoadSeqRef.current) return;
-      setReport(data);
-      setReportStatus("ready");
-      if (sourceUpdatedAt) lastReportUpdatedAtRef.current = sourceUpdatedAt;
-    } catch (e: any) {
-      if (seq !== reportLoadSeqRef.current) return;
-      if (e?.status === 404 || e?.message === "not_found") {
-        setReport(null);
-        setReportStatus("not_ready");
-        return;
-      }
-      setReportStatus("error");
-      setReportError(errMsg(e));
-    }
-  }, []);
 
   const loadProfileOptions = React.useCallback(async () => {
     try {
@@ -275,7 +321,7 @@ export function useRuns({ tab, createMode, runId, templateId, scheduleId, detail
   );
 
   const openDetail = React.useCallback(
-    (id: string, subview: "info" | "logs" | "viewer" = "info") => {
+    (id: string, subview: DetailSubview = "info") => {
       resetDetail();
       go(routes.runDetail(id, subview));
     },
@@ -425,31 +471,13 @@ export function useRuns({ tab, createMode, runId, templateId, scheduleId, detail
   React.useEffect(() => {
     if (tab !== "detail" || !runId) return;
     setDetail(null);
-    logLoadSeqRef.current += 1;
-    reportLoadSeqRef.current += 1;
-    setLogText("");
-    setLogStatus("idle");
-    setLogError("");
-    setReport(null);
-    setReportStatus("idle");
-    setReportError("");
-    lastLogUpdatedAtRef.current = null;
-    lastReportUpdatedAtRef.current = null;
-  }, [runId]);
+    resetArtifacts();
+  }, [runId, resetArtifacts]);
 
-  React.useEffect(() => {
-    if (tab !== "detail" || !runId || detailSubview !== "logs" || !detail) return;
-    const ts = detail.log_updated_at ?? null;
-    if (!shouldReloadArtifact(logStatus, ts, lastLogUpdatedAtRef.current)) return;
-    void loadLog(runId, { quiet: logStatus === "not_ready", sourceUpdatedAt: ts });
-  }, [tab, runId, detailSubview, detail?.log_updated_at, logStatus, loadLog]);
-
-  React.useEffect(() => {
-    if (tab !== "detail" || !runId || detailSubview !== "viewer" || !detail) return;
-    const ts = detail.report_updated_at ?? null;
-    if (!shouldReloadArtifact(reportStatus, ts, lastReportUpdatedAtRef.current)) return;
-    void loadReport(runId, { quiet: reportStatus === "not_ready", sourceUpdatedAt: ts });
-  }, [tab, runId, detailSubview, detail?.report_updated_at, reportStatus, loadReport]);
+  const [logSpec, reportSpec, outputSpec] = artifactSpecs;
+  useArtifactSubscription(logSpec, tab, runId, detailSubview, detail);
+  useArtifactSubscription(reportSpec, tab, runId, detailSubview, detail);
+  useArtifactSubscription(outputSpec, tab, runId, detailSubview, detail);
 
   React.useLayoutEffect(() => {
     if (tab === "create" && createMode === "create" && templateId) {
@@ -478,17 +506,12 @@ export function useRuns({ tab, createMode, runId, templateId, scheduleId, detail
         if (tab === "detail" && runId) {
           const data = await loadDetail(runId, { quiet: true });
           if (!data) return;
-          if (detailSubview === "logs") {
-            const ts = data.log_updated_at ?? null;
-            if (shouldReloadArtifact(logStatus, ts, lastLogUpdatedAtRef.current)) {
-              void loadLog(runId, { quiet: true, sourceUpdatedAt: ts });
-            }
-          }
-          if (detailSubview === "viewer") {
-            const ts = data.report_updated_at ?? null;
-            if (shouldReloadArtifact(reportStatus, ts, lastReportUpdatedAtRef.current)) {
-              void loadReport(runId, { quiet: true, sourceUpdatedAt: ts });
-            }
+          const spec = artifactSpecs.find((item) => item.subview === detailSubview);
+          if (!spec) return;
+          const { artifact } = spec;
+          const ts = data[spec.updatedField] ?? null;
+          if (shouldReloadArtifact(artifact.status, ts, artifact.lastUpdatedAtRef.current)) {
+            void artifact.load(runId, { quiet: true, sourceUpdatedAt: ts });
           }
         }
       })();
@@ -502,10 +525,12 @@ export function useRuns({ tab, createMode, runId, templateId, scheduleId, detail
     detailSubview,
     logStatus,
     reportStatus,
+    outputStatus,
     loadRuns,
     loadDetail,
     loadLog,
     loadReport,
+    loadOutput,
   ]);
 
   return {
@@ -526,6 +551,9 @@ export function useRuns({ tab, createMode, runId, templateId, scheduleId, detail
     report,
     reportStatus,
     reportError,
+    output,
+    outputStatus,
+    outputError,
     profileOptions,
     form,
     retryForm,
@@ -541,12 +569,8 @@ export function useRuns({ tab, createMode, runId, templateId, scheduleId, detail
     clearScheduleFilter,
     setForm,
     setRetryForm,
-    resetDetail,
     resetCreateForm,
     loadRuns,
-    loadDetail,
-    loadLog,
-    loadReport,
     loadProfileOptions,
     loadFromTemplate,
     loadRetryForm,

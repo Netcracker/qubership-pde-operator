@@ -13,6 +13,7 @@ import sys
 import urllib.error
 import urllib.request
 import uuid
+from collections.abc import Callable
 
 import yaml
 
@@ -25,12 +26,25 @@ X_DEBUG_ZIP = WS / "x_debug.zip"
 X_DEBUG_STAGING = WS / "x_debug"
 REPORT_JSON = PIPELINE_DIR / "pipeline_state" / "pipeline_report.json"
 REPORT_JSON_STAGING = WS / "pipeline_report.json"
+PIPELINE_OUTPUT_DIR = PIPELINE_DIR / "pipeline_output"
+OUTPUT_PARAMS = PIPELINE_OUTPUT_DIR / "output_params.yaml"
+OUTPUT_PARAMS_SECURE = PIPELINE_OUTPUT_DIR / "output_params_secure.yaml"
+OUTPUT_FILES_DIR = PIPELINE_OUTPUT_DIR / "output_files"
+OUTPUT_PARAMS_STAGING = WS / "output_params.yaml"
+OUTPUT_PARAMS_SECURE_STAGING = WS / "output_params_secure.yaml"
+OUTPUT_FILES_ZIP = WS / "output_files.zip"
+MASKED_VALUE = "[MASKED]"
+_ENVELOPE_METADATA_KEYS = frozenset({"kind", "apiVersion"})
+_OUTPUT_PARAMS_SECURE_METADATA_KEYS = _ENVELOPE_METADATA_KEYS | {"sops"}
 
 ARTIFACT_CANDIDATES: list[tuple[str, pathlib.Path]] = [
     ("state", PIPELINE_DIR_ZIP),
     ("log", CONSOLE_LOG),
     ("x_debug", X_DEBUG_ZIP),
     ("report", REPORT_JSON_STAGING),
+    ("output_params", OUTPUT_PARAMS_STAGING),
+    ("output_params_secure", OUTPUT_PARAMS_SECURE_STAGING),
+    ("output_files", OUTPUT_FILES_ZIP),
 ]
 
 MOUNTED_SECRETS_ATLAS_ENV = "CUSTOM_GLOBAL_CONFIG_MOUNTED_SECRETS"
@@ -144,6 +158,75 @@ def stage_pipeline_reports() -> None:
     #             nested.unlink()
 
 
+def _best_effort(label: str, action: Callable[[], None]) -> None:
+    try:
+        action()
+    except Exception as exc:
+        print(f"warning: failed to {label}: {exc}", file=sys.stderr)
+
+
+def _read_yaml_mapping(path: pathlib.Path) -> dict[str, object] | None:
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, yaml.YAMLError) as exc:
+        print(f"warning: failed to read {path}: {exc}", file=sys.stderr)
+        return None
+    if not isinstance(data, dict):
+        print(f"warning: {path} is not a YAML mapping; skipping output artifact", file=sys.stderr)
+        return None
+    return data
+
+
+def _mask_param_value(value: object) -> object:
+    if isinstance(value, dict):
+        return {key: _mask_param_value(item) for key, item in value.items()}
+    if value is None or value == "":
+        return ""
+    return MASKED_VALUE
+
+
+def _write_yaml_mapping(data: dict[str, object], path: pathlib.Path) -> None:
+    path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
+
+
+def _stage_output_params(source: pathlib.Path, destination: pathlib.Path, metadata_keys: frozenset[str], *, mask: bool = False) -> None:
+    if not source.is_file():
+        return
+    data = _read_yaml_mapping(source)
+    if data is None:
+        return
+    cleaned = {
+        key: _mask_param_value(value) if mask else value
+        for key, value in data.items()
+        if key not in metadata_keys
+    }
+    if not cleaned:
+        return
+    _write_yaml_mapping(cleaned, destination)
+
+
+def stage_output_params() -> None:
+    _stage_output_params(OUTPUT_PARAMS, OUTPUT_PARAMS_STAGING, _ENVELOPE_METADATA_KEYS)
+
+
+def stage_output_params_secure() -> None:
+    _stage_output_params(OUTPUT_PARAMS_SECURE, OUTPUT_PARAMS_SECURE_STAGING, _OUTPUT_PARAMS_SECURE_METADATA_KEYS, mask=True)
+
+
+def _zip_dir(source_dir: pathlib.Path, target_zip: pathlib.Path) -> None:
+    if target_zip.exists():
+        target_zip.unlink()
+    shutil.make_archive(str(target_zip.with_suffix("")), "zip", str(source_dir))
+
+
+def zip_output_files() -> None:
+    if not OUTPUT_FILES_DIR.is_dir():
+        return
+    if not any(path.is_file() for path in OUTPUT_FILES_DIR.rglob("*")):
+        return
+    _zip_dir(OUTPUT_FILES_DIR, OUTPUT_FILES_ZIP)
+
+
 def archive_once() -> None:
     subprocess.run(_pde_cli("archive", f"--pipeline_dir={PIPELINE_DIR}", f"--target_path={PIPELINE_DIR_ZIP}"), check=False)
 
@@ -152,7 +235,7 @@ def zip_x_debug() -> None:
     if not X_DEBUG_STAGING.is_dir():
         print(f"x_debug dir missing: {X_DEBUG_STAGING}", file=sys.stderr)
         return
-    shutil.make_archive(str(X_DEBUG_ZIP.with_suffix("")), "zip", str(X_DEBUG_STAGING))
+    _zip_dir(X_DEBUG_STAGING, X_DEBUG_ZIP)
 
 
 def _multipart_body(files: list[tuple[str, pathlib.Path]]) -> tuple[bytes, str]:
@@ -195,8 +278,11 @@ def upload_artifacts() -> int:
 def finish() -> None:
     stage_x_debug()
     stage_pipeline_reports()
+    _best_effort("stage output params", stage_output_params)
+    _best_effort("stage secure output params", stage_output_params_secure)
     archive_once()
     zip_x_debug()
+    _best_effort("zip output files", zip_output_files)
     upload_artifacts()
 
 

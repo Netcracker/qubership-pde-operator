@@ -1,11 +1,11 @@
 import { hrefFor, routes } from "../../app/routing";
-import type { DetailSubview, LogStatus, ReportStatus } from "../../lib/types";
+import { DETAIL_SUBVIEWS, type DetailSubview, type LogStatus } from "../../lib/types";
 import { ansiToHtml } from "../../lib/ansi";
 import { fmt, fmtDuration, fmtTemplateRef, parseRunProgress, scrollLogToEnd } from "../../lib/format";
 import { canCancel, canRetry } from "../../lib/runs";
 import { isScheduledRun, scheduleIdFromTrigger } from "../../lib/schedules";
 import { PipelineViewer } from "../pipeline-viewer/PipelineViewer";
-import { DetailMetaCard, MetaItem, MetaSubsection, PipelineDataCard, VarsCard } from "../RunParamsCards";
+import { DetailMetaCard, FoldCard, MetaItem, MetaSubsection, PipelineDataCard, VarsCard } from "../RunParamsCards";
 import { Badge, Btn, FinishCodeBadge, NavLink, ProgressBar, TabLink } from "../ui";
 
 function LogConsole({ text, logStatus }: { text: string; logStatus: LogStatus }) {
@@ -20,6 +20,11 @@ function LogConsole({ text, logStatus }: { text: string; logStatus: LogStatus })
   return <pre ref={ref} className="pde-log" dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
+function OutputYaml({ content }: { content?: string | null }) {
+  if (!content) return <span className="pde-muted">—</span>;
+  return <pre className="pde-pv-detail-code pde-output-yaml">{content}</pre>;
+}
+
 function ToolbarSep() {
   return (
     <span className="pde-tab-sep" aria-hidden="true">
@@ -28,16 +33,19 @@ function ToolbarSep() {
   );
 }
 
+const DETAIL_TAB_LABELS: Record<DetailSubview, string> = {
+  info: "Info",
+  logs: "Logs",
+  viewer: "Viewer",
+  output: "Output",
+};
+
 function DetailTabBar(props: {
   subview: DetailSubview;
   runId: string;
   onSubview: (s: DetailSubview) => void;
 }) {
-  const items: { id: DetailSubview; label: string }[] = [
-    { id: "info", label: "Info" },
-    { id: "logs", label: "Logs" },
-    { id: "viewer", label: "Viewer" },
-  ];
+  const items = DETAIL_SUBVIEWS.map((id) => ({ id, label: DETAIL_TAB_LABELS[id] }));
   return (
     <nav className="pde-tabs pde-detail-tabs">
       {items.map((item) => (
@@ -64,9 +72,11 @@ export function DetailView(props: {
   logStatus: LogStatus;
   logError: string;
   report: any;
-  reportStatus: ReportStatus;
+  reportStatus: LogStatus;
   reportError: string;
-  onRefresh: () => void;
+  output: any;
+  outputStatus: LogStatus;
+  outputError: string;
   onSubview: (s: DetailSubview) => void;
   onOpenRetryOf: (id: string) => void;
   onOpenFromTemplate: (id: string) => void;
@@ -81,6 +91,10 @@ export function DetailView(props: {
 
   const hasRetryVars = !!detail.retry_vars?.trim();
   const progress = parseRunProgress(detail.progress_json);
+  const hasOutput = !!(
+    props.output &&
+    (props.output.params_yaml || props.output.params_secure_yaml || props.output.has_output_files)
+  );
 
   return (
     <section>
@@ -91,10 +105,6 @@ export function DetailView(props: {
           {progress ? <ProgressBar progress={progress} compact /> : null}
         </h1>
         <div className="pde-toolbar-right">
-          <Btn onClick={props.onRefresh} disabled={loading} icon="redo">
-            Refresh
-          </Btn>
-          <ToolbarSep />
           {adminMode ? (
             <>
               <Btn onClick={() => props.onDownload(String(detail.id), "log")} icon="file-alt">
@@ -240,6 +250,37 @@ export function DetailView(props: {
           ) : null}
           {props.reportStatus === "error" ? <p className="pde-error">{props.reportError}</p> : null}
           {props.reportStatus === "ready" && props.report ? <PipelineViewer report={props.report} /> : null}
+        </div>
+      ) : null}
+
+      {subview === "output" ? (
+        <div className="pde-detail-sections">
+          <div className="pde-output-actions">
+            <Btn
+              onClick={() => props.onDownload(String(detail.id), "output_files")}
+              disabled={!props.output?.has_output_files}
+              icon="download"
+            >
+              Download output artifacts
+            </Btn>
+          </div>
+          {props.outputStatus === "loading" || props.outputStatus === "idle" ? (
+            <p className="pde-muted">Loading run output...</p>
+          ) : null}
+          {props.outputStatus === "error" ? <p className="pde-error">{props.outputError}</p> : null}
+          {props.outputStatus === "not_ready" || (props.outputStatus === "ready" && !hasOutput) ? (
+            <p className="pde-muted">Run has no output artifacts (yet)</p>
+          ) : null}
+          {props.outputStatus === "ready" && hasOutput ? (
+            <>
+              <FoldCard title="Output params">
+                <OutputYaml content={props.output?.params_yaml} />
+              </FoldCard>
+              <FoldCard title="Output params secure">
+                <OutputYaml content={props.output?.params_secure_yaml} />
+              </FoldCard>
+            </>
+          ) : null}
         </div>
       ) : null}
     </section>

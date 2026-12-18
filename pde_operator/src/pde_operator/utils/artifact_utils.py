@@ -10,6 +10,7 @@ class ArtifactKind(StrEnum):
     LOG = "log"
     X_DEBUG = "x_debug"
     REPORT = "report"
+    OUTPUT_FILES = "output_files"
 
 
 @dataclass(frozen=True)
@@ -43,6 +44,7 @@ class ArtifactUtils:
         ArtifactKind.LOG: ArtifactKindSpec("console.log", "text/plain"),
         ArtifactKind.X_DEBUG: ArtifactKindSpec("x_debug.zip", "application/zip"),
         ArtifactKind.REPORT: ArtifactKindSpec("pipeline_report.json", "application/json"),
+        ArtifactKind.OUTPUT_FILES: ArtifactKindSpec("output_files.zip", "application/zip"),
     }
 
     @staticmethod

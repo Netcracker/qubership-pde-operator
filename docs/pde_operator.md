@@ -13,7 +13,7 @@ PDE itself stays unchanged - it remains the execution engine inside Job pods.
 
 **CI on a cluster** (workflows in other repos call this operator over REST):
 
-1. Submit a run (`POST /runs`), poll status, download log / state / x_debug.
+1. Submit a run (`POST /runs`), poll status, download log / state / x_debug / output artifacts.
 2. **Cancel** and **smart-retry** map to first-class operator APIs.
 
 **Same API also powers:** Dev UI (`/ui`), embedded MCP (`/api/v1/mcp/`), Argo CD system extension ("PDE Operator").

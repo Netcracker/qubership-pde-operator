@@ -19,7 +19,6 @@ export function ListView(props: {
   onClearTemplate: () => void;
   onClearSchedule: () => void;
   onPage: (page: number) => void;
-  onRefresh: () => void;
   onOpen: (id: string) => void;
   onCancel: (id: string) => void;
   onRetry: (id: string) => void;
@@ -37,21 +36,20 @@ export function ListView(props: {
     <section>
       <div className="pde-toolbar">
         <h1>{title}</h1>
-        <div className="pde-toolbar-right">
-          {templateFilter ? (
-            <Btn onClick={props.onClearTemplate} href={hrefFor(routes.runs())} icon="times">
-              Clear
-            </Btn>
-          ) : null}
-          {scheduleFilter ? (
-            <Btn onClick={props.onClearSchedule} href={hrefFor(routes.runs())} icon="times">
-              Clear
-            </Btn>
-          ) : null}
-          <Btn onClick={props.onRefresh} disabled={loading} icon="redo">
-            Refresh
-          </Btn>
-        </div>
+        {templateFilter || scheduleFilter ? (
+          <div className="pde-toolbar-right">
+            {templateFilter ? (
+              <Btn onClick={props.onClearTemplate} href={hrefFor(routes.runs())} icon="times">
+                Clear
+              </Btn>
+            ) : null}
+            {scheduleFilter ? (
+              <Btn onClick={props.onClearSchedule} href={hrefFor(routes.runs())} icon="times">
+                Clear
+              </Btn>
+            ) : null}
+          </div>
+        ) : null}
       </div>
 
       <div className="pde-filters">

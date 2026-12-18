@@ -10,7 +10,8 @@ const path = require("path");
 
 const DIST = path.resolve(__dirname, "..", "dist", "standalone");
 const DEFAULT_PORT = 4173;
-const ARTIFACT_KINDS = ["log", "report", "state", "x_debug"];
+const ARTIFACT_KINDS = ["log", "report", "state", "x_debug", "output_files"];
+const EMPTY_ZIP = Buffer.from([0x50, 0x4b, 0x05, 0x06, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 
 const HOUR = 60 * 60 * 1000;
 
@@ -34,6 +35,7 @@ const RICH_RUN = {
   created_at: "2026-09-29T07:12:03Z",
   started_at: "2026-09-29T07:12:09Z",
   finished_at: "2026-09-29T07:19:41Z",
+  output_updated_at: "2026-09-29T07:19:40Z",
   is_dry_run: false,
   log_level: "INFO",
   progress_json: { stagesTotal: 4, stagesCompleted: 3 },
@@ -86,6 +88,7 @@ const EMPTY_RUN = {
   created_from_template_name: null,
   retry_of_run_id: null,
   progress_json: null,
+  output_updated_at: null,
   pipeline_data: "",
   pipeline_vars: null,
   pipeline_vars_secure: null,
@@ -93,6 +96,21 @@ const EMPTY_RUN = {
 };
 
 const RUNS = [RICH_RUN, SCHEDULED_RUN, EMPTY_RUN];
+
+const EMPTY_OUTPUT = { params_yaml: null, params_secure_yaml: null, has_output_files: false };
+
+const RUN_OUTPUTS = {
+  [RICH_RUN.id]: {
+    params_yaml: "result: ok\nnested:\n  retries: 3\n  targets:\n  - dev\n  - stage\n",
+    params_secure_yaml: "api_token: '[MASKED]'\nnested:\n  password: '[MASKED]'\n",
+    has_output_files: true,
+  },
+  [SCHEDULED_RUN.id]: {
+    params_yaml: "deployed: true\n",
+    params_secure_yaml: null,
+    has_output_files: false,
+  },
+};
 
 const SIMPLE_TEMPLATE = {
   id: "77777777-7777-4777-8777-777777777777",
@@ -258,6 +276,7 @@ function previewResponse(body) {
 function apiResponse(method, pathname, { body, search }) {
   const runMatch = /^\/api\/v1\/runs\/([^/]+)$/.exec(pathname);
   const runAction = /^\/api\/v1\/runs\/([^/]+)\/(cancel|retry)$/.exec(pathname);
+  const runOutputMatch = /^\/api\/v1\/runs\/([^/]+)\/output$/.exec(pathname);
   const templateMatch = /^\/api\/v1\/run-templates\/([^/]+)$/.exec(pathname);
   const templateCloneMatch = /^\/api\/v1\/run-templates\/([^/]+)\/clone$/.exec(pathname);
   const profileMatch = /^\/api\/v1\/profiles\/([^/]+)$/.exec(pathname);
@@ -305,6 +324,14 @@ function apiResponse(method, pathname, { body, search }) {
   if (runMatch && method === "GET") {
     const run = RUNS.find((r) => r.id === runMatch[1]);
     return run ? { status: 200, body: run } : { status: 404, body: { detail: "run not found" } };
+  }
+  if (runOutputMatch && method === "GET") {
+    const run = RUNS.find((r) => r.id === runOutputMatch[1]);
+    if (!run) return { status: 404, body: { detail: "run not found" } };
+    return {
+      status: 200,
+      body: RUN_OUTPUTS[run.id] || EMPTY_OUTPUT,
+    };
   }
   if (runAction) {
     const run = RUNS.find((r) => r.id === runAction[1]);
@@ -463,6 +490,15 @@ const server = http.createServer(async (req, res) => {
   }
 
   // Artifact downloads are what the Logs/Viewer tabs and export buttons fetch.
+  const outputFilesMatch = /^\/api\/v1\/runs\/([^/]+)\/artifacts\/output_files$/.exec(pathname);
+  if (outputFilesMatch && RUN_OUTPUTS[outputFilesMatch[1]]?.has_output_files) {
+    res.writeHead(200, {
+      "Content-Type": "application/zip",
+      "Content-Disposition": 'attachment; filename="output_files.zip"',
+    });
+    res.end(EMPTY_ZIP);
+    return;
+  }
   if (ARTIFACT_KINDS.some((kind) => pathname.endsWith(`/artifacts/${kind}`))) {
     json(res, 404, { detail: "artifacts are not stubbed in preview" });
     return;

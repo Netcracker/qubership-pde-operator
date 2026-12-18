@@ -3,9 +3,9 @@ export type CreateMode = "create" | "retry";
 export type ProfileSubview = "list" | "create" | "edit";
 export type CatalogSubview = "list" | "create" | "edit";
 export type ScheduleSubview = "list" | "create" | "edit";
-export type DetailSubview = "info" | "logs" | "viewer";
+export const DETAIL_SUBVIEWS = ["info", "logs", "viewer", "output"] as const;
+export type DetailSubview = (typeof DETAIL_SUBVIEWS)[number];
 export type LogStatus = "idle" | "loading" | "ready" | "not_ready" | "error";
-export type ReportStatus = LogStatus;
 
 export type KeyValuePair = { key: string; value: string };
 
