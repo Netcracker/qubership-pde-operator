@@ -580,6 +580,16 @@
   overflow-wrap: anywhere;
 }
 
+.pde-ext .pde-output-actions {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.pde-ext .pde-output-yaml {
+  overflow: auto;
+  max-height: 42rem;
+}
+
 .pde-ext .pde-var-list {
   display: flex;
   flex-direction: column;

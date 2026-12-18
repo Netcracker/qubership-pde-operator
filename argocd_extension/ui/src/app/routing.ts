@@ -1,5 +1,13 @@
 import { getHost } from "../host/registry";
-import type { CatalogSubview, CreateMode, DetailSubview, ProfileSubview, ScheduleSubview, Tab } from "../lib/types";
+import {
+  DETAIL_SUBVIEWS,
+  type CatalogSubview,
+  type CreateMode,
+  type DetailSubview,
+  type ProfileSubview,
+  type ScheduleSubview,
+  type Tab,
+} from "../lib/types";
 
 export type RouteState = {
   tab: Tab;
@@ -15,7 +23,7 @@ export type RouteState = {
   detailSubview: DetailSubview;
 };
 
-const DETAIL_SUBVIEWS = new Set<DetailSubview>(["info", "logs", "viewer"]);
+const DETAIL_SUBVIEW_SET = new Set<DetailSubview>(DETAIL_SUBVIEWS);
 
 function routePrefix(): string {
   return getHost().routePrefix;
@@ -63,7 +71,7 @@ export function parseRoute(pathname = appPathname()): RouteState {
   }
   if (parts[0] === "runs" && parts[1] && parts[1] !== "template" && parts[1] !== "schedule") {
     const sub = parts[2];
-    const detailSubview: DetailSubview = DETAIL_SUBVIEWS.has(sub as DetailSubview) ? (sub as DetailSubview) : "info";
+    const detailSubview: DetailSubview = DETAIL_SUBVIEW_SET.has(sub as DetailSubview) ? (sub as DetailSubview) : "info";
     return { ...empty, tab: "detail", runId: parts[1], detailSubview };
   }
   if (parts[0] === "create" && parts[1] === "from" && parts[2]) {

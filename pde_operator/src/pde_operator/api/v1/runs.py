@@ -15,6 +15,7 @@ from pde_operator.schemas.runs import (
     RetryRunRequest,
     RunDetail,
     RunListResponse,
+    RunOutputResponse,
     RunSummary,
     StatusDeliveryResponse,
 )
@@ -132,6 +133,17 @@ async def get_run_input(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
+@router.get("/{run_id}/output", response_model=RunOutputResponse)
+async def get_run_output(
+        run_id: UUID,
+        service: RunService = Depends(DependUtils.get_run_service),
+) -> RunOutputResponse:
+    try:
+        return await service.get_run_output(run_id)
+    except RunNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
 @router.post("/{run_id}/deliveries/status", response_model=StatusDeliveryResponse)
 async def deliver_status(
         run_id: UUID,
@@ -188,31 +200,33 @@ async def upload_artifacts(
         log: UploadFile | None = File(default=None),
         x_debug: UploadFile | None = File(default=None),
         report: UploadFile | None = File(default=None),
+        output_params: UploadFile | None = File(default=None),
+        output_params_secure: UploadFile | None = File(default=None),
+        output_files: UploadFile | None = File(default=None),
         service: RunService = Depends(DependUtils.get_run_service),
 ) -> ArtifactsUploadResponse:
-    state_bytes = await state.read() if state is not None else None
-    log_bytes = await log.read() if log is not None else None
-    x_debug_bytes = await x_debug.read() if x_debug is not None else None
-    report_bytes = await report.read() if report is not None else None
-    if state_bytes == b"":
-        state_bytes = None
-    if log_bytes == b"":
-        log_bytes = None
-    if x_debug_bytes == b"":
-        x_debug_bytes = None
-    if report_bytes == b"":
-        report_bytes = None
-    if state_bytes is None and log_bytes is None and x_debug_bytes is None and report_bytes is None:
+    async def read_optional_upload(upload: UploadFile | None) -> bytes | None:
+        if upload is None:
+            return None
+        data = await upload.read()
+        return data or None
+
+    upload_fields = {
+        "state": state,
+        "log": log,
+        "x_debug": x_debug,
+        "report": report,
+        "output_params": output_params,
+        "output_params_secure": output_params_secure,
+        "output_files": output_files,
+    }
+    upload_values = await asyncio.gather(*(read_optional_upload(upload) for upload in upload_fields.values()))
+    uploads = dict(zip(upload_fields, upload_values, strict=True))
+    if all(data is None for data in uploads.values()):
         raise HTTPException(status_code=400, detail="at least one non-empty artifact is required")
 
     try:
-        run = await service.upload_artifacts(
-            run_id,
-            state=state_bytes,
-            log=log_bytes,
-            x_debug=x_debug_bytes,
-            report=report_bytes,
-        )
+        run = await service.upload_artifacts(run_id, **uploads)
     except RunNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ArtifactsDisabledError as exc:

@@ -1,46 +1,15 @@
-from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
 import pytest
 from botocore.exceptions import ClientError
+from factories import CHART_ENTRYPOINT
+from factories import make_run as _run
+from factories import make_settings as _settings
 
-from pde_operator.config import Settings
-from pde_operator.db.models.run import Run, RunStatus
 from pde_operator.services.artifacts_service import ArtifactsService
 from pde_operator.services.run_service import RunNotFoundError, RunService
 from pde_operator.utils.artifact_utils import ArtifactKind, ArtifactNotFoundError, ArtifactUtils
-from pathlib import Path
-
-CHART_ENTRYPOINT = Path(__file__).resolve().parents[1] / "charts" / "pde-operator" / "files" / "job-entrypoint.py"
-
-
-def _settings(**overrides) -> Settings:
-    data = {
-        "k8s_job_creation_enabled": False,
-        "minio_enabled": True,
-        "minio_endpoint": "http://localhost:9000",
-        "minio_access_key": "pde",
-        "minio_secret_key": "pdepdepde",
-        "minio_bucket": "pde-artifacts",
-    }
-    data.update(overrides)
-    return Settings(**data)
-
-
-def _run(**overrides) -> Run:
-    now = datetime.now(UTC)
-    data = {
-        "id": uuid4(),
-        "profile_id": "default",
-        "status": RunStatus.IN_PROGRESS,
-        "pde_image": "ghcr.io/example/pde:1",
-        "pipeline_data": "https://example.com/pipeline.yaml",
-        "created_at": now,
-        "started_at": now,
-    }
-    data.update(overrides)
-    return Run(**data)
 
 
 def test_artifact_keys() -> None:

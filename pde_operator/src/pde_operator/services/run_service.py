@@ -10,9 +10,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pde_operator.config import Settings
 from pde_operator.db.models.profile import Profile
 from pde_operator.db.models.run import RETRYABLE_STATUSES, TERMINAL_STATUSES, Run, RunStatus
+from pde_operator.db.models.run_output import RunOutput
 from pde_operator.db.models.run_template import RunTemplate
 from pde_operator.schemas.run_input import RunInputPayload
-from pde_operator.schemas.runs import CreateRunRequest, RetryRunRequest, RunDetail
+from pde_operator.schemas.runs import CreateRunRequest, RetryRunRequest, RunDetail, RunOutputResponse
 from pde_operator.schemas.run_templates import CreateRunFromTemplateRequest
 from pde_operator.services.artifacts_service import ArtifactsService
 from pde_operator.declarative_templates.services.run_adapter import DeclarativeRunAdapter
@@ -298,6 +299,9 @@ class RunService:
             log: bytes | None = None,
             x_debug: bytes | None = None,
             report: bytes | None = None,
+            output_params: bytes | None = None,
+            output_params_secure: bytes | None = None,
+            output_files: bytes | None = None,
     ) -> Run:
         run = await self._session.get(Run, run_id)
         if run is None:
@@ -308,6 +312,7 @@ class RunService:
             ArtifactKind.LOG: log,
             ArtifactKind.X_DEBUG: x_debug,
             ArtifactKind.REPORT: report,
+            ArtifactKind.OUTPUT_FILES: output_files,
         }
         stored: dict[ArtifactKind, str] = {}
         now = datetime.now(UTC)
@@ -325,10 +330,44 @@ class RunService:
                 FinishUtils.apply_report_finish_code(run, report)
         if ArtifactKind.LOG in stored:
             run.log_updated_at = now
+        has_output_files = ArtifactKind.OUTPUT_FILES in stored
+        if output_params is not None or output_params_secure is not None or has_output_files:
+            output = await self._session.get(RunOutput, run_id)
+            if output is None:
+                output = RunOutput(run_id=run_id, has_output_files=False)
+                self._session.add(output)
+            if output_params is not None:
+                output.params_yaml = output_params.decode("utf-8", errors="replace")
+            if output_params_secure is not None:
+                output.params_secure_yaml = output_params_secure.decode("utf-8", errors="replace")
+            if has_output_files:
+                output.has_output_files = True
+            run.output_updated_at = now
         await self._session.commit()
         await self._session.refresh(run)
         logger.debug("Run %s: stored artifacts %s", run_id, sorted(stored))
         return run
+
+    async def get_run_output(self, run_id: UUID) -> RunOutputResponse:
+        result = await self._session.execute(
+            select(
+                Run.id,
+                RunOutput.params_yaml,
+                RunOutput.params_secure_yaml,
+                RunOutput.has_output_files,
+            )
+            .outerjoin(RunOutput, RunOutput.run_id == Run.id)
+            .where(Run.id == run_id)
+        )
+        row = result.first()
+        if row is None:
+            raise RunNotFoundError(run_id)
+        _, params_yaml, params_secure_yaml, has_output_files = row
+        return RunOutputResponse(
+            params_yaml=params_yaml,
+            params_secure_yaml=params_secure_yaml,
+            has_output_files=bool(has_output_files),
+        )
 
     def get_artifact(self, run_id: UUID, kind: str):
         return self._artifacts.get_artifact(run_id, kind)

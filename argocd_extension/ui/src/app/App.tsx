@@ -223,7 +223,6 @@ function OperatorShell(props: { username: string; canWrite: boolean }) {
               }
             }}
             onPage={catalog.setPage}
-            onRefresh={() => catalog.loadList()}
             onOpen={catalog.openCreateRun}
             onHistory={catalog.openHistory}
             onSchedule={schedules.openScheduleCreate}
@@ -258,7 +257,6 @@ function OperatorShell(props: { username: string; canWrite: boolean }) {
             onClearTemplate={runs.clearTemplateFilter}
             onClearSchedule={runs.clearScheduleFilter}
             onPage={runs.setPage}
-            onRefresh={() => runs.loadRuns()}
             onOpen={runs.openDetail}
             onCancel={runs.cancelRun}
             onRetry={runs.openRetry}
@@ -278,13 +276,9 @@ function OperatorShell(props: { username: string; canWrite: boolean }) {
             report={runs.report}
             reportStatus={runs.reportStatus}
             reportError={runs.reportError}
-            onRefresh={() => {
-              if (!runId) return;
-              void runs.loadDetail(runId).then((data) => {
-                if (detailSubview === "logs") void runs.loadLog(runId, { sourceUpdatedAt: data?.log_updated_at ?? null });
-                if (detailSubview === "viewer") void runs.loadReport(runId, { sourceUpdatedAt: data?.report_updated_at ?? null });
-              });
-            }}
+            output={runs.output}
+            outputStatus={runs.outputStatus}
+            outputError={runs.outputError}
             onSubview={(next) => go(routes.runDetail(runId, next))}
             onOpenRetryOf={runs.openDetail}
             onOpenFromTemplate={runs.openFromTemplate}
@@ -335,7 +329,6 @@ function OperatorShell(props: { username: string; canWrite: boolean }) {
               }
             }}
             onPage={profiles.setProfilePage}
-            onRefresh={() => profiles.loadProfileList()}
             onEdit={profiles.openProfileEdit}
             onDelete={profiles.deleteProfile}
             onForm={profiles.setProfileForm}
@@ -369,7 +362,6 @@ function OperatorShell(props: { username: string; canWrite: boolean }) {
               }
             }}
             onPage={schedules.setPage}
-            onRefresh={() => schedules.loadList()}
             onEdit={schedules.openScheduleEdit}
             onDelete={schedules.deleteSchedule}
             onToggleEnabled={schedules.toggleEnabled}

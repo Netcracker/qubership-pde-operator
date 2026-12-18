@@ -59,6 +59,7 @@ class RunDetail(RunSummary):
     status_updated_at: datetime | None
     report_updated_at: datetime | None
     log_updated_at: datetime | None
+    output_updated_at: datetime | None
     state_location: str | None
     retry_of_run_id: UUID | None
     cancel_requested_at: datetime | None = None
@@ -95,6 +96,12 @@ class RunListResponse(BaseModel):
     total: int = Field(description="Total runs matching filters (not just this page)")
     offset: int = 0
     limit: int = 20
+
+
+class RunOutputResponse(BaseModel):
+    params_yaml: str | None = None
+    params_secure_yaml: str | None = None
+    has_output_files: bool = False
 
 
 class ArtifactsUploadResponse(BaseModel):

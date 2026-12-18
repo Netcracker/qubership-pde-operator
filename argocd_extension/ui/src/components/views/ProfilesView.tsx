@@ -14,7 +14,6 @@ export function ProfilesView(props: {
   submitting: boolean;
   onSubview: (next: ProfileSubview) => void;
   onPage: (page: number) => void;
-  onRefresh: () => void;
   onEdit: (id: string) => void;
   onDelete: (id: string) => void;
   onForm: (form: ProfileForm) => void;
@@ -60,9 +59,6 @@ export function ProfilesView(props: {
             icon="plus"
           >
             New profile
-          </Btn>
-          <Btn onClick={props.onRefresh} disabled={loading} icon="redo">
-            Refresh
           </Btn>
         </div>
       </div>

@@ -23,7 +23,6 @@ export function CatalogView(props: {
   onTagFilter: (v: string) => void;
   onSubview: (next: CatalogSubview) => void;
   onPage: (page: number) => void;
-  onRefresh: () => void;
   onOpen: (id: string) => void;
   onHistory: (id: string) => void;
   onSchedule: (id: string) => void;
@@ -99,9 +98,9 @@ export function CatalogView(props: {
 
   return (
     <section>
-      <div className="pde-toolbar pde-toolbar-end">
-        <div className="pde-toolbar-right">
-          {props.adminMode ? (
+      {props.adminMode ? (
+        <div className="pde-toolbar pde-toolbar-end">
+          <div className="pde-toolbar-right">
             <Btn
               onClick={() => props.onSubview("create")}
               href={hrefFor(routes.catalogCreate())}
@@ -109,35 +108,32 @@ export function CatalogView(props: {
             >
               New Simple Template
             </Btn>
-          ) : null}
-          {props.adminMode && props.onUploadDeclarativeTemplate ? (
-            <>
-              <Btn
-                onClick={() => uploadInputRef.current?.click()}
-                disabled={props.uploadingDeclarative}
-                icon="file-alt"
-              >
-                New Declarative Template
-              </Btn>
-              <input
-                ref={uploadInputRef}
-                type="file"
-                accept=".yaml,.yml"
-                style={{ display: "none" }}
-                onChange={(e: any) => {
-                  const file: File | undefined = e.target.files?.[0];
-                  if (!file || !props.onUploadDeclarativeTemplate) return;
-                  props.onUploadDeclarativeTemplate(file);
-                  e.target.value = "";
-                }}
-              />
-            </>
-          ) : null}
-          <Btn onClick={props.onRefresh} disabled={loading} icon="redo">
-            Refresh
-          </Btn>
+            {props.onUploadDeclarativeTemplate ? (
+              <>
+                <Btn
+                  onClick={() => uploadInputRef.current?.click()}
+                  disabled={props.uploadingDeclarative}
+                  icon="file-alt"
+                >
+                  New Declarative Template
+                </Btn>
+                <input
+                  ref={uploadInputRef}
+                  type="file"
+                  accept=".yaml,.yml"
+                  style={{ display: "none" }}
+                  onChange={(e: any) => {
+                    const file: File | undefined = e.target.files?.[0];
+                    if (!file || !props.onUploadDeclarativeTemplate) return;
+                    props.onUploadDeclarativeTemplate(file);
+                    e.target.value = "";
+                  }}
+                />
+              </>
+            ) : null}
+          </div>
         </div>
-      </div>
+      ) : null}
 
       {props.adminMode ? (
         <div className="pde-toolbar pde-toolbar-end">

@@ -26,7 +26,6 @@ export function SchedulesView(props: {
   adminMode: boolean;
   onSubview: (next: ScheduleSubview) => void;
   onPage: (page: number) => void;
-  onRefresh: () => void;
   onEdit: (id: string) => void;
   onDelete: (id: string, name: string) => void;
   onToggleEnabled: (schedule: any) => void;
@@ -77,9 +76,9 @@ export function SchedulesView(props: {
 
   return (
     <section>
-      <div className="pde-toolbar pde-toolbar-end">
-        <div className="pde-toolbar-right">
-          {props.adminMode ? (
+      {props.adminMode ? (
+        <div className="pde-toolbar pde-toolbar-end">
+          <div className="pde-toolbar-right">
             <Btn
               onClick={() => props.onSubview("create")}
               href={hrefFor(routes.scheduleCreate())}
@@ -87,12 +86,9 @@ export function SchedulesView(props: {
             >
               New schedule
             </Btn>
-          ) : null}
-          <Btn onClick={props.onRefresh} disabled={loading} icon="redo">
-            Refresh
-          </Btn>
+          </div>
         </div>
-      </div>
+      ) : null}
 
       <div className="pde-table-wrap">
         <table className="pde-schedules-table">

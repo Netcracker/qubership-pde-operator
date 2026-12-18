@@ -52,6 +52,7 @@ class Run(Base):
     status_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     report_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     log_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    output_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     state_location: Mapped[str | None] = mapped_column(Text)
 
     retry_of_run_id: Mapped[UUID | None] = mapped_column(PG_UUID(as_uuid=True))
