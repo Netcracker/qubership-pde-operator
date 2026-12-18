@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Any, Literal
 from uuid import uuid4
 
 import yaml
@@ -16,7 +16,11 @@ from pde_operator.db.models.scheduled_run import ScheduledRun
 from pde_operator.declarative_templates.contract.models import DeclarativeRunTemplate
 from pde_operator.declarative_templates.contract.parser import DeclarativeTemplateParser, GitLabCiLoader
 from pde_operator.schemas.profiles import CreateProfileRequest
-from pde_operator.schemas.run_templates import CreateSimpleRunTemplateRequest, normalize_tags
+from pde_operator.schemas.run_templates import (
+    CreateSimpleRunTemplateRequest,
+    ImportSimpleRunTemplateRequest,
+    normalize_tags,
+)
 from pde_operator.schemas.schedules import (
     CreateScheduledRunRequest,
     ImportScheduledRunRequest,
@@ -43,7 +47,7 @@ class ConfigImportService:
             docs = list(yaml.safe_load_all(yaml_text))
 
         profiles: list[CreateProfileRequest] = []
-        simple_templates: list[CreateSimpleRunTemplateRequest] = []
+        simple_templates: list[ImportSimpleRunTemplateRequest] = []
         declarative_templates: list[DeclarativeRunTemplate] = []
         scheduled_runs: list[ImportScheduledRunRequest] = []
 
@@ -72,7 +76,7 @@ class ConfigImportService:
             if kind == "Profile":
                 profiles.append(CreateProfileRequest.model_validate(payload))
             elif kind == "SimpleRunTemplate":
-                simple_templates.append(CreateSimpleRunTemplateRequest.model_validate(payload))
+                simple_templates.append(ImportSimpleRunTemplateRequest.model_validate(payload))
             elif kind == "ScheduledRun":
                 scheduled_runs.append(ImportScheduledRunRequest.model_validate(payload))
             else:
@@ -87,10 +91,10 @@ class ConfigImportService:
             ProfileService.validate_profile_id(request.id)
             await self._upsert_profile(request)
 
-        for request in simple_templates:
-            self._session.add(self._build_simple_template(request))
-
         now = datetime.now(UTC)
+        for request in simple_templates:
+            await self._upsert_simple_template(request, now=now)
+
         for contract in declarative_templates:
             self._session.add(self._build_declarative_template(contract, now=now))
 
@@ -99,12 +103,25 @@ class ConfigImportService:
 
         await self._session.commit()
 
+    async def _upsert_simple_template(self, request: ImportSimpleRunTemplateRequest, *, now: datetime) -> None:
+        fields = self._simple_template_fields(request)
+        if request.id is not None and (existing := await self._session.get(RunTemplate, request.id)) is not None:
+            if existing.template_kind != "simple":
+                raise ValueError(f"Cannot update run template '{request.id}': it is declarative, not a simple run template")
+            for name, value in fields.items():
+                setattr(existing, name, value)
+            existing.updated_at = now
+            return
+        self._session.add(
+            RunTemplate(id=request.id or uuid4(), template_kind="simple", declarative_spec=None, **fields)
+        )
+
     async def _upsert_schedule(self, request: ImportScheduledRunRequest) -> None:
         fields = request.model_dump(exclude={"id"})
         if request.id is not None and await self._session.get(ScheduledRun, request.id) is not None:
-            await self._schedules.update_schedule(request.id, UpdateScheduledRunRequest(**fields))
+            await self._schedules.update_schedule(request.id, UpdateScheduledRunRequest(**fields), resolve_masked=False)
             return
-        await self._schedules.create_schedule(CreateScheduledRunRequest(**fields), schedule_id=request.id)
+        await self._schedules.create_schedule(CreateScheduledRunRequest(**fields), schedule_id=request.id, resolve_masked=False)
 
     async def _upsert_profile(self, request: CreateProfileRequest) -> None:
         if existing := await self._session.get(Profile, request.id):
@@ -116,23 +133,20 @@ class ConfigImportService:
             self._session.add(Profile(id=request.id, pde_image=request.pde_image, env_vars=request.env_vars, resources=request.resources))
 
     @staticmethod
-    def _build_simple_template(request: CreateSimpleRunTemplateRequest) -> RunTemplate:
-        return RunTemplate(
-            id=uuid4(),
-            name=request.name,
-            description=request.description,
-            tags=normalize_tags(request.tags),
-            template_kind="simple",
-            declarative_spec=None,
-            profile_id=request.profile_id or "default",
-            pipeline_data=request.pipeline_data,
-            pipeline_vars=request.pipeline_vars,
-            pipeline_vars_secure=request.pipeline_vars_secure,
-            is_dry_run=request.is_dry_run,
-            log_level=request.log_level,
-            env_vars=request.env_vars,
-            pde_image=(request.pde_image or "").strip() or None,
-        )
+    def _simple_template_fields(request: CreateSimpleRunTemplateRequest) -> dict[str, Any]:
+        return {
+            "name": request.name,
+            "description": request.description,
+            "tags": normalize_tags(request.tags),
+            "profile_id": request.profile_id or "default",
+            "pipeline_data": request.pipeline_data,
+            "pipeline_vars": request.pipeline_vars,
+            "pipeline_vars_secure": request.pipeline_vars_secure,
+            "is_dry_run": request.is_dry_run,
+            "log_level": request.log_level,
+            "env_vars": request.env_vars,
+            "pde_image": (request.pde_image or "").strip() or None,
+        }
 
     @staticmethod
     def _build_declarative_template(contract: DeclarativeRunTemplate, *, now: datetime) -> RunTemplate:

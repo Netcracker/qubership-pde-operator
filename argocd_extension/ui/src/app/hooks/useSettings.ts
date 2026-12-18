@@ -1,5 +1,5 @@
 import React from "react";
-import { apiForm, apiJson } from "../../api/client";
+import { apiForm, apiJson, downloadConfig } from "../../api/client";
 import { errMsg } from "../../lib/format";
 import type { CleanupForm } from "../../lib/types";
 import type { AppMessages } from "./useAppMessages";
@@ -19,6 +19,7 @@ export function useSettings({ messages, preferences }: UseSettingsArgs) {
   const [cleanupResult, setCleanupResult] = React.useState("");
   const [importSubmitting, setImportSubmitting] = React.useState(false);
   const [importResult, setImportResult] = React.useState("");
+  const [exportSubmitting, setExportSubmitting] = React.useState(false);
 
   const resetSettingsForm = React.useCallback(() => {
     setCleanupResult("");
@@ -76,6 +77,19 @@ export function useSettings({ messages, preferences }: UseSettingsArgs) {
     [setError, setFlash],
   );
 
+  const exportConfig = React.useCallback(async () => {
+    setExportSubmitting(true);
+    setError("");
+    try {
+      await downloadConfig();
+      setFlash("Config exported");
+    } catch (e) {
+      setError(errMsg(e));
+    } finally {
+      setExportSubmitting(false);
+    }
+  }, [setError, setFlash]);
+
   const clearStoredState = React.useCallback(() => {
     if (!window.confirm("Clear all saved UI settings from this browser?")) return;
     preferences.resetPreferences();
@@ -92,10 +106,12 @@ export function useSettings({ messages, preferences }: UseSettingsArgs) {
     cleanupResult,
     importSubmitting,
     importResult,
+    exportSubmitting,
     setCleanupForm,
     resetSettingsForm,
     submitCleanup,
     importConfig,
+    exportConfig,
     clearStoredState,
   };
 }

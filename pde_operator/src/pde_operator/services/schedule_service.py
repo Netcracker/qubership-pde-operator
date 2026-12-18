@@ -79,17 +79,16 @@ class ScheduleService:
             request: CreateScheduledRunRequest,
             *,
             schedule_id: UUID | None = None,
+            resolve_masked: bool = True,
     ) -> ScheduledRun:
         self._validate_cron(request.cron_expression, request.timezone)
         run_request = await self._resolve_run_request(request)
         await self._ensure_profile(run_request.profile_id)
 
-        try:
+        if resolve_masked:
             # Nothing stored yet, so any [MASKED] placeholder is a mistake rather than a kept secret.
-            resolved_secure = InputCryptoUtils.merge_masked_secure(run_request.pipeline_vars_secure, None)
-        except InputCryptoError as exc:
-            raise ScheduleValidationError(str(exc)) from exc
-        run_request = run_request.model_copy(update={"pipeline_vars_secure": resolved_secure})
+            resolved_secure = self._resolve_secure(run_request.pipeline_vars_secure, None)
+            run_request = run_request.model_copy(update={"pipeline_vars_secure": resolved_secure})
 
         schedule_id = schedule_id or uuid4()
         await self._storage.store(schedule_id, RunInputPayload.from_create_request(run_request))
@@ -110,16 +109,16 @@ class ScheduleService:
         logger.info("Schedule %s: created (cron=%r, tz=%s, enabled=%s)", schedule.id, schedule.cron_expression, schedule.timezone, schedule.enabled)
         return schedule
 
-    async def update_schedule(self, schedule_id: UUID, request: UpdateScheduledRunRequest) -> ScheduledRun:
+    async def update_schedule(self, schedule_id: UUID, request: UpdateScheduledRunRequest, *, resolve_masked: bool = True) -> ScheduledRun:
         schedule = await self._get_or_raise(schedule_id)
         self._validate_cron(request.cron_expression, request.timezone)
         await self._ensure_profile(request.profile_id)
 
-        current = await asyncio.to_thread(self._storage.load, schedule_id)
-        try:
-            merged_secure = InputCryptoUtils.merge_masked_secure(request.pipeline_vars_secure, current.pipeline_vars_secure)
-        except InputCryptoError as exc:
-            raise ScheduleValidationError(str(exc)) from exc
+        if resolve_masked:
+            current = await asyncio.to_thread(self._storage.load, schedule_id)
+            merged_secure = self._resolve_secure(request.pipeline_vars_secure, current.pipeline_vars_secure)
+        else:
+            merged_secure = request.pipeline_vars_secure
 
         run_request = CreateRunRequest(
             profile_id=request.profile_id,
@@ -265,6 +264,13 @@ class ScheduleService:
         schedule.is_dry_run = run_request.is_dry_run
         schedule.log_level = run_request.log_level
         schedule.env_vars = run_request.env_vars
+
+    @staticmethod
+    def _resolve_secure(submitted: str | None, existing_real: str | None) -> str | None:
+        try:
+            return InputCryptoUtils.merge_masked_secure(submitted, existing_real)
+        except InputCryptoError as exc:
+            raise ScheduleValidationError(str(exc)) from exc
 
     def _validate_cron(self, cron_expression: str, timezone: str) -> None:
         try:

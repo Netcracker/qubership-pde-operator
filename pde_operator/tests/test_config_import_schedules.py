@@ -45,6 +45,23 @@ def _result(*, rows=None) -> MagicMock:
     return result
 
 
+def _existing_schedule(schedule_id: UUID) -> ScheduledRun:
+    return ScheduledRun(
+        id=schedule_id,
+        name="Old name",
+        cron_expression="0 0 * * *",
+        timezone="UTC",
+        enabled=True,
+        overlap_policy="skip",
+        profile_id="default",
+        pipeline_data="https://example.com/pipeline.yaml",
+        pipeline_vars="ENV_NAME=old",
+        pipeline_vars_secure=f"API_TOKEN={MASKED_VALUE}",
+        is_dry_run=False,
+        log_level="INFO",
+    )
+
+
 def _session(*, profile: Profile | None = None, existing: ScheduledRun | None = None) -> AsyncMock:
     session = AsyncMock()
 
@@ -95,27 +112,14 @@ async def test_import_creates_schedule_and_encrypts_secrets() -> None:
     stored_id, payload = RunInputStorage.store.call_args.args
     assert stored_id == schedule.id  # payload keyed by the schedule id
     assert isinstance(payload, RunInputPayload)
-    assert payload.pipeline_vars_secure == "API_TOKEN=plaintext-secret"
+    assert payload.pipeline_vars_secure == "API_TOKEN=plaintext-secret\n"
 
 
 @pytest.mark.asyncio
 async def test_import_with_existing_id_updates_in_place() -> None:
     settings = _settings()
     schedule_id = uuid4()
-    existing = ScheduledRun(
-        id=schedule_id,
-        name="Old name",
-        cron_expression="0 0 * * *",
-        timezone="UTC",
-        enabled=True,
-        overlap_policy="skip",
-        profile_id="default",
-        pipeline_data="https://example.com/pipeline.yaml",
-        pipeline_vars="ENV_NAME=old",
-        pipeline_vars_secure=f"API_TOKEN={MASKED_VALUE}",
-        is_dry_run=False,
-        log_level="INFO",
-    )
+    existing = _existing_schedule(schedule_id)
     yaml_text = SCHEDULE_YAML.replace("kind: ScheduledRun", f"kind: ScheduledRun\nid: {schedule_id}")
     session = _session(profile=Profile(id="default", pde_image="img:1", env_vars={}), existing=existing)
     service = ConfigImportService(session, settings)
@@ -127,7 +131,7 @@ async def test_import_with_existing_id_updates_in_place() -> None:
     assert existing.cron_expression == "30 2 * * *"
     assert existing.timezone == "Europe/Berlin"
     payload = RunInputStorage.store.call_args.args[1]
-    assert payload.pipeline_vars_secure == "API_TOKEN=plaintext-secret"  # re-encrypted from the file
+    assert payload.pipeline_vars_secure == "API_TOKEN=plaintext-secret\n"  # re-encrypted from the file
     assert payload.pipeline_vars == "ENV_NAME=dev\n"
 
 
@@ -187,3 +191,38 @@ async def test_imported_schedule_id_is_preserved() -> None:
 def test_masked_secure_round_trip_is_reused_from_the_run_helpers() -> None:
     # import path reuses the same masking helper as runs, so files may carry [MASKED] placeholders
     assert InputCryptoUtils.mask_secure_vars("TOKEN=secret") == f"TOKEN={MASKED_VALUE}"
+
+
+MASKED_SCHEDULE_YAML = SCHEDULE_YAML.replace("API_TOKEN=plaintext-secret", f"API_TOKEN={MASKED_VALUE}")
+
+
+@pytest.mark.asyncio
+async def test_import_stores_masked_placeholder_verbatim_on_create() -> None:
+    settings = _settings()
+    session = _session(profile=Profile(id="default", pde_image="img:1", env_vars={}))
+    service = ConfigImportService(session, settings)
+
+    await service.import_config_from_yaml(yaml_text=MASKED_SCHEDULE_YAML, mode="merge")
+
+    schedules = [call.args[0] for call in session.add.call_args_list if isinstance(call.args[0], ScheduledRun)]
+    assert len(schedules) == 1
+    assert schedules[0].pipeline_vars_secure == f"API_TOKEN={MASKED_VALUE}"
+    payload = RunInputStorage.store.call_args.args[1]
+    assert payload.pipeline_vars_secure == f"API_TOKEN={MASKED_VALUE}\n"
+
+
+@pytest.mark.asyncio
+async def test_import_update_replaces_stored_secret_with_file_value() -> None:
+    settings = _settings()
+    schedule_id = uuid4()
+    existing = _existing_schedule(schedule_id)
+    yaml_text = MASKED_SCHEDULE_YAML.replace("kind: ScheduledRun", f"kind: ScheduledRun\nid: {schedule_id}")
+    session = _session(profile=Profile(id="default", pde_image="img:1", env_vars={}), existing=existing)
+    service = ConfigImportService(session, settings)
+
+    await service.import_config_from_yaml(yaml_text=yaml_text, mode="merge")
+
+    payload = RunInputStorage.store.call_args.args[1]
+    assert payload.pipeline_vars_secure == f"API_TOKEN={MASKED_VALUE}\n"
+    assert existing.pipeline_vars_secure == f"API_TOKEN={MASKED_VALUE}"
+    RunInputStorage.load.assert_not_called()

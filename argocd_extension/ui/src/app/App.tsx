@@ -382,6 +382,7 @@ function OperatorShell(props: { username: string; canWrite: boolean }) {
             result={settings.cleanupResult}
             importSubmitting={settings.importSubmitting}
             importResult={settings.importResult}
+            exportSubmitting={settings.exportSubmitting}
             canWrite={canWrite}
             onAdminMode={settings.setAdminMode}
             onAutoRefresh={settings.setAutoRefresh}
@@ -389,6 +390,7 @@ function OperatorShell(props: { username: string; canWrite: boolean }) {
             onCleanupForm={settings.setCleanupForm}
             onSubmitCleanup={settings.submitCleanup}
             onImportConfig={settings.importConfig}
+            onExportConfig={settings.exportConfig}
             onClearStoredState={settings.clearStoredState}
           />
         ) : null}

@@ -81,14 +81,15 @@ export async function apiText(path: string) {
   return await response.text();
 }
 
-export async function downloadArtifact(runId: string, kind: string) {
+async function downloadFile(path: string, init: RequestInit | undefined, fallbackFilename: string) {
   const host = getHost();
-  const response = await fetch(apiUrl(`/runs/${runId}/artifacts/${kind}`), {
+  const response = await fetch(apiUrl(path), {
+    ...init,
     headers: host.authHeaders(),
     credentials: host.credentials,
   });
   if (!response.ok) {
-    notifyUnauthorized(`/runs/${runId}/artifacts/${kind}`, response.status);
+    notifyUnauthorized(path, response.status);
     const detail = await response.text();
     const err: any = new Error(detail || `Download failed (${response.status})`);
     err.status = response.status;
@@ -97,11 +98,19 @@ export async function downloadArtifact(runId: string, kind: string) {
   const blob = await response.blob();
   const disposition = response.headers.get("Content-Disposition") || "";
   const match = /filename="([^"]+)"/.exec(disposition);
-  const filename = match ? match[1] : `${kind}.bin`;
+  const filename = match ? match[1] : fallbackFilename;
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
   anchor.download = filename;
   anchor.click();
   URL.revokeObjectURL(url);
+}
+
+export async function downloadArtifact(runId: string, kind: string) {
+  await downloadFile(`/runs/${runId}/artifacts/${kind}`, undefined, `${kind}.bin`);
+}
+
+export async function downloadConfig() {
+  await downloadFile("/manage/config/export", { method: "POST" }, "pde-config.yaml");
 }
