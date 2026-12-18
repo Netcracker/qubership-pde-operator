@@ -99,6 +99,16 @@ const RUNS = [RICH_RUN, SCHEDULED_RUN, EMPTY_RUN];
 
 const EMPTY_OUTPUT = { params_yaml: null, params_secure_yaml: null, has_output_files: false };
 
+const PREVIEW_CONFIG_YAML = [
+  "apiVersion: v1",
+  "kind: Profile",
+  "id: default",
+  "pde_image: ghcr.io/netcracker/qubership-pipelines-declarative-executor:v2.2.3",
+  "env_vars: {}",
+  "resources: {}",
+  "",
+].join("\n");
+
 const RUN_OUTPUTS = {
   [RICH_RUN.id]: {
     params_yaml: "result: ok\nnested:\n  retries: 3\n  targets:\n  - dev\n  - stage\n",
@@ -501,6 +511,14 @@ const server = http.createServer(async (req, res) => {
   }
   if (ARTIFACT_KINDS.some((kind) => pathname.endsWith(`/artifacts/${kind}`))) {
     json(res, 404, { detail: "artifacts are not stubbed in preview" });
+    return;
+  }
+  if (pathname === "/api/v1/manage/config/export" && method === "POST") {
+    res.writeHead(200, {
+      "Content-Type": "application/yaml",
+      "Content-Disposition": 'attachment; filename="pde-config.yaml"',
+    });
+    res.end(PREVIEW_CONFIG_YAML);
     return;
   }
 

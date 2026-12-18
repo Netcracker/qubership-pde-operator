@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, Upl
 from pydantic import ValidationError
 
 from pde_operator.schemas.manage import CleanupRequest, CleanupResponse
+from pde_operator.services.config_export_service import ConfigExportService
 from pde_operator.services.config_import_service import ConfigImportService
 from pde_operator.services.profile_service import ProfileNotFoundError, ProfileValidationError
 from pde_operator.services.retention_service import RetentionService
@@ -34,3 +35,11 @@ async def import_config(
     except (ValidationError, ValueError, ProfileValidationError, ProfileNotFoundError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return Response(status_code=200)
+
+
+@router.post("/config/export")
+async def export_config(
+        service: ConfigExportService = Depends(DependUtils.get_config_export_service),
+) -> Response:
+    yaml_text = await service.export_yaml()
+    return Response(content=yaml_text, media_type="application/yaml", headers={"Content-Disposition": 'attachment; filename="pde-config.yaml"'})

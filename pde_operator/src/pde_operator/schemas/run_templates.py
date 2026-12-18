@@ -92,6 +92,10 @@ class CreateSimpleRunTemplateRequest(_RunTemplateBase):
     pass
 
 
+class ImportSimpleRunTemplateRequest(CreateSimpleRunTemplateRequest):
+    id: UUID | None = None
+
+
 class UpdateSimpleRunTemplateRequest(_RunTemplateBase):
     pass
 

@@ -40,6 +40,7 @@ export function SettingsView(props: {
   result: string;
   importSubmitting?: boolean;
   importResult?: string;
+  exportSubmitting?: boolean;
   canWrite?: boolean;
   onAdminMode: (v: boolean) => void;
   onAutoRefresh: (v: boolean) => void;
@@ -47,6 +48,7 @@ export function SettingsView(props: {
   onCleanupForm: (form: CleanupForm) => void;
   onSubmitCleanup: () => void;
   onImportConfig?: (file: File, mode: "merge" | "replace") => void;
+  onExportConfig?: () => void;
   onClearStoredState: () => void;
 }) {
   const {
@@ -56,6 +58,7 @@ export function SettingsView(props: {
     result,
     importSubmitting = false,
     importResult = "",
+    exportSubmitting = false,
     canWrite = true,
   } = props;
   const importInputRef = React.useRef<HTMLInputElement>(null);
@@ -103,7 +106,7 @@ export function SettingsView(props: {
             <div className="pde-settings-rows">
               <SettingsRow
                 label="Load configs"
-                description="Import a multi-document YAML with Profile, SimpleRunTemplate, and/or `.ui-variables` declarative templates. Merge upserts profiles and always adds templates. Replace wipes templates and non-default profiles first (default profile is kept)."
+                description="Import a multi-document YAML with Profile, SimpleRunTemplate, ScheduledRun, and/or `.ui-variables` declarative templates. Merge upserts profiles, templates carrying an `id`, and schedules; templates without an `id` are added. Replace wipes templates and non-default profiles first (default profile is kept)."
                 alwaysShowDescription
               >
                 <div className="pde-settings-cleanup-form">
@@ -143,6 +146,25 @@ export function SettingsView(props: {
               </SettingsRow>
             </div>
             {importResult ? <p className="pde-settings-result">{importResult}</p> : null}
+          </div>
+
+          <div className="pde-settings-section">
+            <h2 className="pde-settings-section-title">Config export</h2>
+            <div className="pde-settings-rows">
+              <SettingsRow
+                label="Download config"
+                description="Export profiles, simple run templates, and schedules as a multi-document YAML that Config import accepts. Declarative templates and external secrets are not included; simple template secure vars are exported as stored and schedule secure vars as [MASKED] placeholders."
+                alwaysShowDescription
+              >
+                <Btn
+                  onClick={() => props.onExportConfig?.()}
+                  disabled={exportSubmitting || !props.onExportConfig}
+                  icon="download"
+                >
+                  {exportSubmitting ? "Loading..." : "Export YAML"}
+                </Btn>
+              </SettingsRow>
+            </div>
           </div>
 
           <div className="pde-settings-section">

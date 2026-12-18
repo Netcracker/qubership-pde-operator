@@ -12,6 +12,7 @@ from pde_operator.auth.sessions import session_from_request
 from pde_operator.config import Settings
 from pde_operator.declarative_templates.services.options_service import DeclarativeOptionsService
 from pde_operator.declarative_templates.services.template_store import DeclarativeTemplateStore
+from pde_operator.services.config_export_service import ConfigExportService
 from pde_operator.services.config_import_service import ConfigImportService
 from pde_operator.services.profile_service import ProfileService
 from pde_operator.services.retention_service import RetentionService
@@ -123,6 +124,12 @@ class DependUtils:
         settings: Settings = request.app.state.settings
         async with session_factory() as session:
             yield ConfigImportService(session, settings)
+
+    @staticmethod
+    async def get_config_export_service(request: Request) -> AsyncIterator[ConfigExportService]:
+        session_factory = request.app.state.session_factory
+        async with session_factory() as session:
+            yield ConfigExportService(session)
 
     @staticmethod
     def get_retention_service(request: Request) -> RetentionService:
