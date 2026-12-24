@@ -86,6 +86,13 @@ operator:
   minioEnabled: true
   minioRegion: us-east-1
 
+# Connected git repositories rendered as Secrets labeled `pde.secret-type: repository` (and `repo-creds` for
+# credential templates). Map keys become Secret names; values are the entity fields (name, url, ref, username,
+# password, sshPrivateKey). UI/API-created repositories are stored as the same Secrets and are not managed by Helm.
+gitRepositories:
+  repositories: {}
+  credentialTemplates: {}
+
 # Shared Secret mounted into every PDE run Job (files + envFrom + AtlasConfig). Missing Secret does not block Jobs.
 # When another controller owns the Secret, set create=false and keep name aligned.
 externalSecrets:

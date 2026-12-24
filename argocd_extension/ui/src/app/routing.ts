@@ -1,11 +1,13 @@
 import { getHost } from "../host/registry";
 import {
   DETAIL_SUBVIEWS,
+  SETTINGS_SUBVIEWS,
   type CatalogSubview,
   type CreateMode,
   type DetailSubview,
   type ProfileSubview,
   type ScheduleSubview,
+  type SettingsSubview,
   type Tab,
 } from "../lib/types";
 
@@ -21,9 +23,11 @@ export type RouteState = {
   scheduleSubview: ScheduleSubview;
   scheduleId: string;
   detailSubview: DetailSubview;
+  settingsSubview: SettingsSubview;
 };
 
 const DETAIL_SUBVIEW_SET = new Set<DetailSubview>(DETAIL_SUBVIEWS);
+const SETTINGS_SUBVIEW_SET = new Set<SettingsSubview>(SETTINGS_SUBVIEWS);
 
 function routePrefix(): string {
   return getHost().routePrefix;
@@ -51,13 +55,18 @@ function emptyRoute(): RouteState {
     scheduleSubview: "list",
     scheduleId: "",
     detailSubview: "info",
+    settingsSubview: "general",
   };
 }
 
-export function parseRoute(pathname = appPathname()): RouteState {
+function appPathParts(pathname = appPathname()): string[] {
   const prefix = routePrefix();
   const rest = pathname === prefix || pathname.startsWith(prefix + "/") ? pathname.slice(prefix.length) : "";
-  const parts = rest.split("/").filter(Boolean);
+  return rest.split("/").filter(Boolean);
+}
+
+export function parseRoute(pathname = appPathname()): RouteState {
+  const parts = appPathParts(pathname);
   const empty = emptyRoute();
 
   if (parts[0] === "catalog") {
@@ -105,7 +114,11 @@ export function parseRoute(pathname = appPathname()): RouteState {
     return { ...empty, tab: "schedules", scheduleSubview: "list" };
   }
   if (parts[0] === "settings") {
-    return { ...empty, tab: "settings" };
+    const sub = parts[1];
+    const settingsSubview: SettingsSubview = SETTINGS_SUBVIEW_SET.has(sub as SettingsSubview)
+      ? (sub as SettingsSubview)
+      : "general";
+    return { ...empty, tab: "settings", settingsSubview };
   }
   if (parts[0] === "runs") {
     if (parts[1] === "template" && parts[2]) {
@@ -131,6 +144,7 @@ export function pathFor(state: Partial<RouteState> & Pick<RouteState, "tab">): s
   const scheduleSubview = state.scheduleSubview || "list";
   const scheduleId = state.scheduleId || "";
   const detailSubview = state.detailSubview || "info";
+  const settingsSubview = state.settingsSubview || "general";
 
   switch (state.tab) {
     case "catalog":
@@ -155,7 +169,7 @@ export function pathFor(state: Partial<RouteState> & Pick<RouteState, "tab">): s
       if (scheduleSubview === "edit" && scheduleId) return `${prefix}/schedules/${scheduleId}/edit`;
       return `${prefix}/schedules`;
     case "settings":
-      return `${prefix}/settings`;
+      return `${prefix}/settings/${settingsSubview}`;
     case "list":
     default:
       if (state.templateId) return `${prefix}/runs/template/${state.templateId}`;
@@ -211,7 +225,7 @@ export const routes = {
     templateId,
   }),
   scheduleEdit: (scheduleId: string): RouteTarget => ({ tab: "schedules", scheduleSubview: "edit", scheduleId }),
-  settings: (): RouteTarget => ({ tab: "settings" }),
+  settings: (subview: SettingsSubview = "general"): RouteTarget => ({ tab: "settings", settingsSubview: subview }),
 };
 
 export function ensureCanonicalListPath() {
@@ -224,12 +238,9 @@ export function ensureCanonicalListPath() {
 
 /** `/runs/{id}` -> `/runs/{id}/info` so shared links always include the detail sub-tab. */
 export function ensureCanonicalDetailPath() {
-  const prefix = routePrefix();
-  const path = appPathname();
-  const rest = path === prefix || path.startsWith(prefix + "/") ? path.slice(prefix.length) : "";
-  const parts = rest.split("/").filter(Boolean);
+  const parts = appPathParts();
   if (parts[0] === "runs" && parts[1] && !parts[2]) {
-    navigate(`${prefix}/runs/${parts[1]}/info`, { replace: true });
+    navigate(`${routePrefix()}/runs/${parts[1]}/info`, { replace: true });
   }
 }
 
@@ -238,8 +249,17 @@ export function onRouteChange(handler: () => void) {
   return () => window.removeEventListener("popstate", handler);
 }
 
+/** `/settings` -> `/settings/general` so shared links always include the settings sub-tab. */
+export function ensureCanonicalSettingsPath() {
+  const parts = appPathParts();
+  if (parts[0] === "settings" && !parts[1]) {
+    navigate(`${routePrefix()}/settings/general`, { replace: true });
+  }
+}
+
 export function initialRoute(): RouteState {
   ensureCanonicalListPath();
   ensureCanonicalDetailPath();
+  ensureCanonicalSettingsPath();
   return parseRoute();
 }

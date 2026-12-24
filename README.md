@@ -15,6 +15,7 @@ Accepts run requests via REST, spawns PDE workloads as Kubernetes Jobs, tracks l
 - Argo CD extension: [argocd_extension](argocd_extension/README.md)
 - Operator Helm chart: [Operator chart](pde_operator/charts/pde-operator/README.md)
 - Declarative run templates (GitLab-compatible syntax): [Syntax Guide](docs/declarative_run_templates_syntax.md)
+- Connected git repositories: [docs/repositories.md](docs/repositories.md)
 - Commit-trigger recipes (GitLab / GitHub): [docs/on_commit_trigger/README.md](docs/on_commit_trigger/README.md)
 - Import samples: [import.yaml](docs/samples/import.yaml), [declarative_complex_sample.yaml](docs/samples/declarative_complex_sample.yaml)
 - API docs: `/docs` on a running server; probes: `/health` (live), `/ready` (DB + schema)

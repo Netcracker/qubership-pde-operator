@@ -14,7 +14,9 @@ from pde_operator.declarative_templates.services.options_service import Declarat
 from pde_operator.declarative_templates.services.template_store import DeclarativeTemplateStore
 from pde_operator.services.config_export_service import ConfigExportService
 from pde_operator.services.config_import_service import ConfigImportService
+from pde_operator.services.git_check_service import GitCheckService
 from pde_operator.services.profile_service import ProfileService
+from pde_operator.services.repository_service import RepositoryService
 from pde_operator.services.retention_service import RetentionService
 from pde_operator.services.run_service import RunService
 from pde_operator.services.run_template_service import RunTemplateService
@@ -134,3 +136,15 @@ class DependUtils:
     @staticmethod
     def get_retention_service(request: Request) -> RetentionService:
         return RetentionService(request.app.state.settings, request.app.state.session_factory)
+
+    @staticmethod
+    def get_repository_service(request: Request) -> RepositoryService:
+        service = getattr(request.app.state, "repository_service", None)
+        if service is None:
+            service = RepositoryService(request.app.state.settings)
+            request.app.state.repository_service = service
+        return service
+
+    @staticmethod
+    def get_git_check_service(request: Request) -> GitCheckService:
+        return GitCheckService(request.app.state.settings)
