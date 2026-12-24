@@ -1003,6 +1003,87 @@
   outline-offset: 2px;
 }
 
+.pde-ext .pde-settings-tabs {
+  margin-bottom: 20px;
+}
+
+.pde-ext .pde-repositories-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.pde-ext .pde-repositories-title {
+  margin: 0;
+}
+
+.pde-ext .pde-repositories-hint {
+  margin: 0 0 16px;
+  font-size: 0.85rem;
+  color: var(--pde-muted);
+}
+
+.pde-ext .pde-repositories-form {
+  margin-bottom: 20px;
+}
+
+.pde-ext .pde-repositories-form .pde-input,
+.pde-ext .pde-repositories-form .pde-select,
+.pde-ext .pde-repositories-form .pde-textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.pde-ext .pde-repositories-form-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.pde-ext .pde-repositories-form-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pde-ext .pde-repositories-id {
+  font-size: 0.75rem;
+}
+
+.pde-ext .pde-repositories-url {
+  min-width: 220px;
+  max-width: 380px;
+  word-break: break-all;
+}
+
+.pde-ext .pde-repositories-commit {
+  min-width: 220px;
+  max-width: 380px;
+}
+
+.pde-ext .pde-repositories-check {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 420px;
+}
+
+.pde-ext .pde-repositories-check-line {
+  word-break: break-word;
+}
+
+.pde-ext .pde-repositories-check-meta {
+  font-size: 0.8rem;
+  color: var(--pde-muted);
+}
+
+.pde-ext .pde-repositories-error {
+  color: var(--pde-danger);
+  word-break: break-word;
+}
+
 body.pde-standalone-page {
   margin: 0;
   background: #dee6eb;

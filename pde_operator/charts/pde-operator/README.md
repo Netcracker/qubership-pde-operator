@@ -53,6 +53,8 @@ When `dbInit.enabled` (default), an init container runs `pde-operator-init-db` b
 | `externalSecrets.create`                         | `true`                            | Chart creates empty `{fullname}-external-secrets` (set false if ESO owns it)   |
 | `externalSecrets.mountPath`                      | `/var/run/secrets/pde-external`   | Job mount path; Secret is optional if missing                                  |
 | `jobRuntime.mountPath`                           | `/opt/pde-operator/job-runtime`   | ConfigMap-mounted `job-entrypoint.py` for PDE Jobs                             |
+| `gitRepositories.repositories`                   | `{}`                              | Connected git repositories rendered as `pde.secret-type: repository` Secrets   |
+| `gitRepositories.credentialTemplates`            | `{}`                              | Shared repo credentials rendered as `pde.secret-type: repo-creds` Secrets      |
 
 External Secret keys for mounted AtlasConfig: include `SOPS_AGE_KEY` and `SOPS_AGE_RECIPIENTS` plus your secret values.
 

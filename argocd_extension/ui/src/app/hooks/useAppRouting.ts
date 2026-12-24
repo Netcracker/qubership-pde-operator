@@ -1,5 +1,5 @@
-import { ensureCanonicalDetailPath, initialRoute, navigate, onRouteChange, parseRoute, pathFor, type RouteState } from "../routing";
-import type { CatalogSubview, CreateMode, DetailSubview, ProfileSubview, ScheduleSubview, Tab } from "../../lib/types";
+import { ensureCanonicalDetailPath, ensureCanonicalSettingsPath, initialRoute, navigate, onRouteChange, parseRoute, pathFor, type RouteState } from "../routing";
+import type { CatalogSubview, CreateMode, DetailSubview, ProfileSubview, ScheduleSubview, SettingsSubview, Tab } from "../../lib/types";
 
 export type RouteSideEffects = {
   onCreateRoute: () => void;
@@ -26,6 +26,7 @@ export function useAppRouting(effectsRef: { current: RouteSideEffects }) {
   const [scheduleSubview, setScheduleSubview] = React.useState<ScheduleSubview>(initial.scheduleSubview);
   const [scheduleId, setScheduleId] = React.useState(initial.scheduleId);
   const [detailSubview, setDetailSubview] = React.useState<DetailSubview>(initial.detailSubview);
+  const [settingsSubview, setSettingsSubview] = React.useState<SettingsSubview>(initial.settingsSubview);
 
   const go = React.useCallback<GoFn>((next, { replace = false } = {}) => {
     const route: RouteState = {
@@ -40,6 +41,7 @@ export function useAppRouting(effectsRef: { current: RouteSideEffects }) {
       scheduleSubview: next.scheduleSubview ?? "list",
       scheduleId: next.scheduleId ?? "",
       detailSubview: next.detailSubview ?? "info",
+      settingsSubview: next.settingsSubview ?? "general",
     };
     navigate(pathFor(route), { replace });
     setTab(route.tab);
@@ -51,10 +53,12 @@ export function useAppRouting(effectsRef: { current: RouteSideEffects }) {
     setScheduleSubview(route.scheduleSubview);
     setScheduleId(route.scheduleId);
     setDetailSubview(route.detailSubview);
+    setSettingsSubview(route.settingsSubview);
   }, []);
 
   const applyBrowserRoute = React.useCallback(() => {
     ensureCanonicalDetailPath();
+    ensureCanonicalSettingsPath();
     const route = parseRoute();
     setTab(route.tab);
     setCreateMode(route.createMode);
@@ -65,6 +69,7 @@ export function useAppRouting(effectsRef: { current: RouteSideEffects }) {
     setScheduleSubview(route.scheduleSubview);
     setScheduleId(route.scheduleId);
     setDetailSubview(route.detailSubview);
+    setSettingsSubview(route.settingsSubview);
     const effects = effectsRef.current;
     if (route.tab === "create" && route.createMode === "create" && !route.templateId) {
       effects.onCreateRoute();
@@ -128,6 +133,7 @@ export function useAppRouting(effectsRef: { current: RouteSideEffects }) {
     scheduleSubview,
     scheduleId,
     detailSubview,
+    settingsSubview,
     setProfileSubview,
     setCatalogSubview,
     go,

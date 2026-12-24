@@ -16,6 +16,7 @@ import { useAppRouting, type RouteSideEffects } from "./hooks/useAppRouting";
 import { useAuth } from "./hooks/useAuth";
 import { useCatalog } from "./hooks/useCatalog";
 import { useProfiles } from "./hooks/useProfiles";
+import { useRepositories } from "./hooks/useRepositories";
 import { useRuns } from "./hooks/useRuns";
 import { useSchedules } from "./hooks/useSchedules";
 import { useSettings } from "./hooks/useSettings";
@@ -60,7 +61,7 @@ function OperatorShell(props: { username: string; canWrite: boolean }) {
   });
 
   const routing = useAppRouting(effectsRef);
-  const { tab, createMode, runId, templateId, profileSubview, catalogSubview, scheduleSubview, scheduleId, detailSubview, setProfileSubview, setCatalogSubview, go } =
+  const { tab, createMode, runId, templateId, profileSubview, catalogSubview, scheduleSubview, scheduleId, detailSubview, settingsSubview, setProfileSubview, setCatalogSubview, go } =
     routing;
 
   const userPreferences = useUserPreferences();
@@ -75,6 +76,7 @@ function OperatorShell(props: { username: string; canWrite: boolean }) {
   });
   const schedules = useSchedules({ tab, scheduleSubview, go, messages });
   const settings = useSettings({ messages, preferences: userPreferences });
+  const repositories = useRepositories({ messages });
   const canWrite = props.canWrite;
   const adminMode = canWrite && userPreferences.preferences.adminMode;
   const [loggingOut, setLoggingOut] = React.useState(false);
@@ -102,9 +104,9 @@ function OperatorShell(props: { username: string; canWrite: boolean }) {
       if (next === "list") return routes.runs();
       if (next === "profiles") return routes.profiles();
       if (next === "schedules") return routes.schedules();
-      return routes.settings();
+      return routes.settings(settingsSubview);
     },
-    [runId, detailSubview],
+    [runId, detailSubview, settingsSubview],
   );
 
   React.useEffect(() => {
@@ -185,7 +187,10 @@ function OperatorShell(props: { username: string; canWrite: boolean }) {
               if (!adminMode) return;
               profiles.resetProfileForm();
             } else if (next === "schedules") schedules.resetScheduleForm();
-            else if (next === "settings") settings.resetSettingsForm();
+            else if (next === "settings") {
+              settings.resetSettingsForm();
+              repositories.resetRepositoriesForms();
+            }
             go(routeForTab(next));
           }}
         />
@@ -376,7 +381,9 @@ function OperatorShell(props: { username: string; canWrite: boolean }) {
 
         {tab === "settings" ? (
           <SettingsView
+            subview={settingsSubview}
             preferences={settings.preferences}
+            repositories={repositories}
             cleanupForm={settings.cleanupForm}
             submitting={settings.cleanupSubmitting}
             result={settings.cleanupResult}
@@ -384,6 +391,7 @@ function OperatorShell(props: { username: string; canWrite: boolean }) {
             importResult={settings.importResult}
             exportSubmitting={settings.exportSubmitting}
             canWrite={canWrite}
+            onSubview={(next) => go(routes.settings(next))}
             onAdminMode={settings.setAdminMode}
             onAutoRefresh={settings.setAutoRefresh}
             onAutoRefreshIntervalMs={settings.setAutoRefreshIntervalMs}

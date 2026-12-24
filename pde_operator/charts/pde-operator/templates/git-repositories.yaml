@@ -1,0 +1,19 @@
+{{- $entities := dict "repository" .Values.gitRepositories.repositories "repo-creds" .Values.gitRepositories.credentialTemplates }}
+{{- range $secretType, $items := $entities }}
+{{- range $name, $entity := $items }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name | quote }}
+  namespace: {{ include "pde-operator.k8sNamespace" $ }}
+  labels:
+    {{- include "pde-operator.labels" $ | nindent 4 }}
+    pde.secret-type: {{ $secretType }}
+type: Opaque
+stringData:
+  {{- range $key, $value := $entity }}
+  {{ $key }}: {{ $value | quote }}
+  {{- end }}
+{{- end }}
+{{- end }}

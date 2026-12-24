@@ -13,6 +13,7 @@ from pde_operator.config import Settings
 from pde_operator.mcp.embedded import mount_embedded_mcp
 from pde_operator.services.job_reconciler import JobReconciler
 from pde_operator.services.queue_service import QueueService
+from pde_operator.services.repository_service import RepositoryError
 from pde_operator.services.retention_service import RetentionService
 from pde_operator.services.schedule_dispatcher import ScheduleDispatcher
 from pde_operator.ui import mount_ui
@@ -20,6 +21,7 @@ from pde_operator.utils.auth_utils import AuthUtils
 from pde_operator.utils.db_utils import DBUtils
 from pde_operator.utils.input_crypto_utils import InputCryptoUtils
 from pde_operator.utils.logging_utils import LoggingUtils
+from pde_operator.utils.repository_utils import RepositoryUtils
 
 
 @asynccontextmanager
@@ -69,6 +71,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         title="PDE Operator",
         lifespan=lifespan,
     )
+    app.add_exception_handler(RepositoryError, RepositoryUtils.error_response)
     app.state.settings = settings
     app.state.auth = AuthState.build(settings)
     app.state.oidc = OidcClient(app.state.auth)

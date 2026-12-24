@@ -229,6 +229,79 @@ const SCHEDULES = [
   },
 ];
 
+const REPOSITORY_CREDENTIALS = [
+  {
+    id: "repo-creds-847293610",
+    name: "GitLab team credentials",
+    url: "https://gitlab.example.com/team/",
+    username: "oauth2",
+    has_password: true,
+    has_ssh_private_key: false,
+  },
+];
+
+const REPOSITORIES = [
+  {
+    id: "repo-2936104311",
+    name: "Team pipelines",
+    url: "https://gitlab.example.com/team/pipelines.git",
+    ref: "release/2.1",
+    username: null,
+    has_password: false,
+    has_ssh_private_key: false,
+    credential_source: "template",
+    credential_template: "repo-creds-847293610",
+  },
+];
+
+const REPOSITORY_CHECKS = {
+  "repo-2936104311": {
+    branch: "release/2.1",
+    commit_sha: "9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a1b0c",
+    commit_message: "Release 2.1: add rollback stage",
+    author: "John Smith",
+    committed_at: iso(-6 * HOUR),
+  },
+};
+
+function applyCredentialAuthFields(target, body) {
+  if (body?.ssh_private_key) {
+    target.username = null;
+    target.has_password = false;
+    target.has_ssh_private_key = true;
+  } else if (body?.password) {
+    target.username = body.username ?? target.username ?? null;
+    target.has_password = true;
+    target.has_ssh_private_key = false;
+  } else if (body?.username) {
+    target.username = body.username;
+  }
+}
+
+function refreshRepositoryCredentialSource(repo) {
+  const match = REPOSITORY_CREDENTIALS.filter((credential) => repo.url.startsWith(credential.url)).sort(
+    (a, b) => b.url.length - a.url.length,
+  )[0];
+  const own = repo.has_password || repo.has_ssh_private_key;
+  repo.credential_source = own ? "own" : match ? "template" : "none";
+  repo.credential_template = own ? null : match ? match.id : null;
+}
+
+function applyRepositoryCredentialFields(repo, body, isEdit) {
+  if (body?.clear_credentials) {
+    repo.username = null;
+    repo.has_password = false;
+    repo.has_ssh_private_key = false;
+  } else if (body?.ssh_private_key || body?.password || (isEdit && body?.username)) {
+    applyCredentialAuthFields(repo, body);
+  }
+  refreshRepositoryCredentialSource(repo);
+}
+
+function refreshRepositoryCredentialSources() {
+  REPOSITORIES.forEach(refreshRepositoryCredentialSource);
+}
+
 const TIMEZONES = ["UTC", "Europe/Berlin", "Europe/London", "Europe/Moscow", "America/New_York", "Asia/Tokyo"];
 
 const MIME = {
@@ -292,6 +365,9 @@ function apiResponse(method, pathname, { body, search }) {
   const profileMatch = /^\/api\/v1\/profiles\/([^/]+)$/.exec(pathname);
   const scheduleMatch = /^\/api\/v1\/schedules\/([^/]+)$/.exec(pathname);
   const scheduleAction = /^\/api\/v1\/schedules\/([^/]+)\/(trigger|enable|disable)$/.exec(pathname);
+  const repositoryMatch = /^\/api\/v1\/repositories\/([^/]+)$/.exec(pathname);
+  const repositoryCheckMatch = /^\/api\/v1\/repositories\/([^/]+)\/check$/.exec(pathname);
+  const repoCredentialMatch = /^\/api\/v1\/repo-credentials\/([^/]+)$/.exec(pathname);
 
   if (pathname === "/api/v1/capabilities") return { status: 200, body: { canWrite: true, username: "preview" } };
 
@@ -449,6 +525,105 @@ function apiResponse(method, pathname, { body, search }) {
     schedule.next_fire_at = schedule.enabled ? iso(HOUR) : null;
     return { status: 200, body: schedule };
   }
+  if (pathname === "/api/v1/repositories" && method === "GET") {
+    return { status: 200, body: { items: REPOSITORIES } };
+  }
+  if (pathname === "/api/v1/repositories" && method === "POST") {
+    const repo = {
+      id: `repo-${Math.floor(Math.random() * 2 ** 32)}`,
+      name: body?.name || null,
+      url: body?.url || "",
+      ref: body?.ref || null,
+      username: null,
+      has_password: false,
+      has_ssh_private_key: false,
+      credential_source: "none",
+      credential_template: null,
+    };
+    applyRepositoryCredentialFields(repo, body, false);
+    REPOSITORIES.push(repo);
+    return { status: 201, body: repo };
+  }
+  if (repositoryCheckMatch && method === "GET") {
+    const repo = REPOSITORIES.find((r) => r.id === repositoryCheckMatch[1]);
+    if (!repo) return { status: 404, body: { detail: `Repository '${repositoryCheckMatch[1]}' not found` } };
+    const check = REPOSITORY_CHECKS[repo.id] || {
+      branch: repo.ref || "main",
+      commit_sha: "f6e5d4c3b2a1908f7e6d5c4b3a291807f",
+      commit_message: "Update pipeline configuration",
+      author: "Jane Doe",
+      committed_at: iso(-3 * HOUR),
+    };
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        branch: check.branch,
+        commit_sha: check.commit_sha,
+        commit_message: check.commit_message,
+        author: check.author,
+        committed_at: check.committed_at,
+        error: null,
+      },
+    };
+  }
+  if (repositoryMatch && method === "GET") {
+    const repo = REPOSITORIES.find((r) => r.id === repositoryMatch[1]);
+    return repo ? { status: 200, body: repo } : { status: 404, body: { detail: `Repository '${repositoryMatch[1]}' not found` } };
+  }
+  if (repositoryMatch && method === "PATCH") {
+    const repo = REPOSITORIES.find((r) => r.id === repositoryMatch[1]);
+    if (!repo) return { status: 404, body: { detail: `Repository '${repositoryMatch[1]}' not found` } };
+    if (body && "name" in body) repo.name = body.name || null;
+    if (body?.url) repo.url = body.url;
+    if (body && "ref" in body) repo.ref = body.ref || null;
+    applyRepositoryCredentialFields(repo, body, true);
+    return { status: 200, body: repo };
+  }
+  if (repositoryMatch && method === "DELETE") {
+    const index = REPOSITORIES.findIndex((r) => r.id === repositoryMatch[1]);
+    if (index < 0) return { status: 404, body: { detail: `Repository '${repositoryMatch[1]}' not found` } };
+    REPOSITORIES.splice(index, 1);
+    return { status: 204, body: null };
+  }
+  if (pathname === "/api/v1/repo-credentials" && method === "GET") {
+    return { status: 200, body: { items: REPOSITORY_CREDENTIALS } };
+  }
+  if (pathname === "/api/v1/repo-credentials" && method === "POST") {
+    const template = {
+      id: `repo-creds-${Math.floor(Math.random() * 2 ** 32)}`,
+      name: body?.name || null,
+      url: body?.url || "",
+      username: body?.username || null,
+      has_password: Boolean(body?.password),
+      has_ssh_private_key: Boolean(body?.ssh_private_key),
+    };
+    REPOSITORY_CREDENTIALS.push(template);
+    refreshRepositoryCredentialSources();
+    return { status: 201, body: template };
+  }
+  if (repoCredentialMatch && method === "GET") {
+    const template = REPOSITORY_CREDENTIALS.find((c) => c.id === repoCredentialMatch[1]);
+    return template
+      ? { status: 200, body: template }
+      : { status: 404, body: { detail: `Credential template '${repoCredentialMatch[1]}' not found` } };
+  }
+  if (repoCredentialMatch && method === "PATCH") {
+    const template = REPOSITORY_CREDENTIALS.find((c) => c.id === repoCredentialMatch[1]);
+    if (!template) return { status: 404, body: { detail: `Credential template '${repoCredentialMatch[1]}' not found` } };
+    if (body && "name" in body) template.name = body.name || null;
+    if (body?.url) template.url = body.url;
+    applyCredentialAuthFields(template, body);
+    refreshRepositoryCredentialSources();
+    return { status: 200, body: template };
+  }
+  if (repoCredentialMatch && method === "DELETE") {
+    const index = REPOSITORY_CREDENTIALS.findIndex((c) => c.id === repoCredentialMatch[1]);
+    if (index < 0) return { status: 404, body: { detail: `Credential template '${repoCredentialMatch[1]}' not found` } };
+    REPOSITORY_CREDENTIALS.splice(index, 1);
+    refreshRepositoryCredentialSources();
+    return { status: 204, body: null };
+  }
 
   return { status: 404, body: { detail: "preview stub has no route for this request" } };
 }
@@ -522,7 +697,7 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  const body = method === "POST" || method === "PUT" ? await readBody(req) : null;
+  const body = method === "POST" || method === "PUT" || method === "PATCH" ? await readBody(req) : null;
   const { status, body: responseBody } = apiResponse(method, pathname, { body, search: url.searchParams });
   if (status === 204 || responseBody === null) {
     res.writeHead(status);

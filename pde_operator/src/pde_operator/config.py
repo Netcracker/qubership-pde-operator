@@ -60,6 +60,7 @@ class Settings(BaseSettings):
     pde_delivery_status_interval: int = 5
     pde_delivery_report_interval: int = 15
     pde_delivery_log_interval: int = 15
+    git_check_timeout_seconds: float = 30.0  # timeout for each git command during a repository check
 
     retention_enabled: bool = True
     retention_days: int = 30
